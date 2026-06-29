@@ -1,0 +1,288 @@
+"""
+Async dispatcher — the core of Phase 1.
+
+Orchestrates the three-phase review lifecycle per PRD 4:
+  Phase 1 — context reviewer (gate + one-time extraction)
+  Phase 2 — parallel fan-out to 7 critique reviewers
+  Phase 3 — aggregation, report assembly, chat handoff
+
+Yields SSE events (Stream A) as reviewers complete.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from datetime import timezone
+from uuid import UUID
+
+import asyncpg
+
+from app.config import settings
+from app.db.repos.context_log import write_context_log
+from app.db.repos.critique_log import create_critique_log, finalize_critique_log
+from app.db.repos.reviewer_log import write_reviewer_log
+from app.db.repos.submissions import create_submission
+from app.dispatcher.aggregator import assemble_report
+from app.dispatcher.session_store import SessionState, session_store
+from app.models.input import (
+    MAX_ATTACHMENTS,
+    MAX_FILE_SIZE_BYTES,
+    MAX_PASTED_TEXT_CHARS,
+    ACCEPTED_FIGURE_MIME_TYPES,
+    ACCEPTED_REPORT_MIME_TYPES,
+    RawSubmissionInput,
+)
+from app.models.output import (
+    ContextReviewerResult,
+    CritiqueReviewerInput,
+    ReviewerCategory,
+    ReviewerResult,
+    ReviewerStatus,
+)
+from app.reviewers import build_reviewer_registry
+from app.reviewers.context_reviewer import ContextReviewer
+
+
+def _sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+def _gate1_validate(inp: RawSubmissionInput) -> tuple[bool, str, str]:
+    """Returns (ok, rejection_type, rejection_message)."""
+    if inp.pasted_text and len(inp.pasted_text) > MAX_PASTED_TEXT_CHARS:
+        return False, "text_too_long", f"Pasted text exceeds {MAX_PASTED_TEXT_CHARS:,} characters."
+    if not inp.pasted_text and not inp.attachments:
+        return False, "empty_submission", "Please paste analysis text or upload a file."
+    if len(inp.attachments) > MAX_ATTACHMENTS:
+        return False, "too_many_attachments", f"Maximum {MAX_ATTACHMENTS} files per submission."
+    for att in inp.attachments:
+        if att.size_bytes > MAX_FILE_SIZE_BYTES:
+            return False, "file_too_large", f"'{att.filename}' exceeds the 10 MB file size limit."
+        all_accepted = ACCEPTED_FIGURE_MIME_TYPES | ACCEPTED_REPORT_MIME_TYPES
+        if att.mime_type not in all_accepted:
+            return False, "unsupported_file_type", f"'{att.filename}' has an unsupported file type."
+    return True, "", ""
+
+
+# Statuses that trigger an immediate single retry (PRD 4).
+# Timeout is terminal — a hung reviewer shouldn't eat double the budget.
+_RETRYABLE_STATUSES = {ReviewerStatus.api_error, ReviewerStatus.schema_error}
+
+
+async def _attempt(
+    reviewer,
+    inp: CritiqueReviewerInput,
+    timeout_s: int,
+) -> tuple[ReviewerResult | None, str | None]:
+    """
+    One attempt at calling a reviewer.
+    Returns (result, None) when the reviewer returns a non-retriable status.
+    Returns (None, error_detail) for api_error / schema_error (retriable).
+    Raises asyncio.TimeoutError — caller decides terminal handling.
+    """
+    try:
+        result = await asyncio.wait_for(reviewer.review(inp), timeout=timeout_s)
+    except asyncio.TimeoutError:
+        raise
+    except Exception as e:
+        return None, f"{type(e).__name__}: {e}"
+
+    if result.status in _RETRYABLE_STATUSES:
+        return None, result.error_detail or result.status.value
+    return result, None
+
+
+async def _run_reviewer_with_timeout(
+    category: ReviewerCategory,
+    reviewer,
+    inp: CritiqueReviewerInput,
+    timeout_s: int,
+) -> ReviewerResult:
+    from datetime import datetime
+    started = datetime.now(timezone.utc)
+
+    # ── Attempt 1 ────────────────────────────────────────────────────────────
+    try:
+        result, initial_error = await _attempt(reviewer, inp, timeout_s)
+    except asyncio.TimeoutError:
+        completed = datetime.now(timezone.utc)
+        return ReviewerResult(
+            category=category,
+            status=ReviewerStatus.timeout,
+            error_detail=f"Timed out after {timeout_s}s",
+            started_at=started,
+            completed_at=completed,
+            latency_ms=timeout_s * 1000,
+            reviewer_backend=f"{settings.reviewer_model}-timeout",
+        )
+
+    if result is not None:
+        return result  # Clean first-attempt success
+
+    # ── Attempt 2 (single immediate retry) ───────────────────────────────────
+    try:
+        result, second_error = await _attempt(reviewer, inp, timeout_s)
+    except asyncio.TimeoutError:
+        completed = datetime.now(timezone.utc)
+        return ReviewerResult(
+            category=category,
+            status=ReviewerStatus.timeout,
+            error_detail=f"Timed out on retry after {timeout_s}s. Initial failure: {initial_error}",
+            started_at=started,
+            completed_at=completed,
+            latency_ms=int((datetime.now(timezone.utc) - started).total_seconds() * 1000),
+            reviewer_backend=f"{settings.reviewer_model}-timeout",
+        )
+
+    completed = datetime.now(timezone.utc)
+
+    if result is not None:
+        # Retry succeeded — note initial failure in error_detail per PRD 4
+        result.error_detail = f"Succeeded on retry. Initial failure: {initial_error}"
+        return result
+
+    # Both attempts failed — terminal
+    return ReviewerResult(
+        category=category,
+        status=ReviewerStatus.api_error,
+        error_detail=f"Failed after retry. Attempt 1: {initial_error}. Attempt 2: {second_error}",
+        started_at=started,
+        completed_at=completed,
+        latency_ms=int((completed - started).total_seconds() * 1000),
+        reviewer_backend=settings.reviewer_model,
+    )
+
+
+async def dispatch(
+    inp: RawSubmissionInput,
+    pool: asyncpg.Pool,
+):
+    """
+    Async generator — yields SSE strings (Stream A).
+    The FastAPI route wraps this in a StreamingResponse.
+    """
+    wall_start = time.monotonic()
+    session_id = str(inp.request_id)
+
+    # ── Gate 1 ────────────────────────────────────────────────────────────────
+    ok, rejection_type, rejection_message = _gate1_validate(inp)
+    await create_submission(pool, inp, validated=ok)
+
+    if not ok:
+        yield _sse("error", {"code": rejection_type, "message": rejection_message})
+        return
+
+    # ── Phase 1 — context reviewer ────────────────────────────────────────────
+    context_reviewer = ContextReviewer()
+    context_result: ContextReviewerResult = await asyncio.wait_for(
+        context_reviewer.review(inp),
+        timeout=settings.reviewer_timeout_seconds,
+    )
+    await write_context_log(pool, context_result, inp.request_id)
+
+    yield _sse("progress", {
+        "step": 1,
+        "total": 8,
+        "phase": "context",
+        "category": None,
+        "status": "complete" if context_result.context_approved else "failed",
+    })
+
+    if not context_result.context_approved:
+        yield _sse("context_rejected", {
+            "rejection_type": context_result.rejection_type.value if context_result.rejection_type else "other",
+            "message": context_result.rejection_message or "Submission rejected by context reviewer.",
+        })
+        return
+
+    # ── Phase 2 — critique fan-out ────────────────────────────────────────────
+    figure_bytes: bytes | None = None
+    for att in inp.attachments:
+        if att.attachment_type == "figure":
+            figure_bytes = att.content_bytes
+            break
+
+    critique_input = CritiqueReviewerInput(
+        request_id=inp.request_id,
+        pasted_text=inp.pasted_text,
+        extracted_text=context_result.extracted_text,
+        figure_bytes=figure_bytes,
+        analysis_domain=context_result.analysis_domain or "",
+        analysis_type=context_result.analysis_type or "",
+        extracted_context=context_result.extracted_context or {},
+    )
+
+    await create_critique_log(pool, inp.request_id)
+
+    reviewers = build_reviewer_registry()
+    latency_ms_token: int | None = None
+    reviewer_results: dict[ReviewerCategory, ReviewerResult] = {}
+
+    async def _run_and_persist(category: ReviewerCategory, reviewer):
+        result = await _run_reviewer_with_timeout(
+            category, reviewer, critique_input, settings.reviewer_timeout_seconds
+        )
+        await write_reviewer_log(pool, result, inp.request_id)
+        return category, result
+
+    tasks = [
+        asyncio.create_task(_run_and_persist(cat, rev))
+        for cat, rev in reviewers.items()
+    ]
+
+    step = 2
+    for coro in asyncio.as_completed(tasks):
+        category, result = await coro
+        reviewer_results[category] = result
+        if latency_ms_token is None:
+            latency_ms_token = int((time.monotonic() - wall_start) * 1000)
+        yield _sse("progress", {
+            "step": step,
+            "total": 8,
+            "phase": "critique",
+            "category": category.value,
+            "status": result.status.value,
+        })
+        step += 1
+
+    # ── Phase 3 — aggregation, chat handoff ───────────────────────────────────
+    successful = [r for r in reviewer_results.values() if r.status not in {
+        ReviewerStatus.timeout, ReviewerStatus.api_error, ReviewerStatus.schema_error
+    }]
+    if not successful:
+        yield _sse("review_failed", {
+            "message": "All reviewers failed or timed out. Please try again in a moment."
+        })
+        return
+
+    report = assemble_report(inp.request_id, session_id, reviewer_results)
+    latency_ms_total = int((time.monotonic() - wall_start) * 1000)
+
+    await finalize_critique_log(pool, report, latency_ms_token or 0, latency_ms_total)
+
+    # Store in-memory session for Phase 3 chat
+    state = SessionState(
+        session_id=session_id,
+        request_id=inp.request_id,
+        context_result=context_result,
+        reviewer_results=reviewer_results,
+        report=report,
+    )
+    session_store.put(state)
+
+    yield _sse("report", {
+        "session_id": session_id,
+        "request_id": str(inp.request_id),
+        "verdict": report.verdict.value,
+        "finding_count": report.finding_count,
+        "highest_severity": report.highest_severity.value if report.highest_severity else None,
+        "unavailable_categories": [u.model_dump() for u in report.unavailable_categories],
+        "report": {
+            "findings_by_category": {
+                cat: [f.model_dump() for f in findings]
+                for cat, findings in report.findings_by_category.items()
+            }
+        },
+        "permalink": report.permalink,
+    })

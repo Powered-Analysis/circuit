@@ -1,0 +1,201 @@
+-- Circuit v1 — Postgres schema
+-- Apply: psql $DATABASE_URL -f app/db/schema.sql
+-- Safe to re-run: tables use IF NOT EXISTS; types use DO blocks.
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- ── Enum types (idempotent via DO blocks) ─────────────────────────────────────
+
+DO $$ BEGIN CREATE TYPE context_rejection_type AS ENUM (
+    'raw_data', 'conversational_prompt', 'non_analytical',
+    'incoherent', 'not_english', 'other'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN CREATE TYPE context_status AS ENUM (
+    'success', 'timeout', 'schema_error', 'api_error'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN CREATE TYPE critique_status AS ENUM (
+    'in_progress', 'complete', 'partial_failure', 'abandoned', 'rate_limited'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN CREATE TYPE verdict_enum AS ENUM (
+    'usable', 'needs_revision', 'walk_away'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN CREATE TYPE severity_enum AS ENUM (
+    'critical', 'standard'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN CREATE TYPE reviewer_category AS ENUM (
+    'measurement', 'selection_bias', 'correlation_causation',
+    'small_sample_high_variance', 'missing_data', 'outliers', 'data_visualization'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN CREATE TYPE reviewer_status AS ENUM (
+    'success', 'timeout', 'schema_error', 'api_error', 'no_findings', 'inconclusive'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN CREATE TYPE attachment_type AS ENUM (
+    'report', 'figure'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN CREATE TYPE attachment_validation_status AS ENUM (
+    'accepted', 'rejected_size', 'rejected_type', 'rejected_count'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN CREATE TYPE chat_role AS ENUM (
+    'user', 'assistant', 'starter'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN CREATE TYPE feedback_target AS ENUM (
+    'finding', 'chat_message'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN CREATE TYPE vote_enum AS ENUM (
+    'up', 'down'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- ── Users (Phase 3: Supabase Auth owns auth.users; authorized_users is a denylist) ─
+
+CREATE TABLE IF NOT EXISTS authorized_users (
+    email          TEXT PRIMARY KEY,
+    is_active      BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deactivated_at TIMESTAMPTZ,
+    deactivated_by TEXT
+);
+
+CREATE TABLE IF NOT EXISTS user_profiles (
+    user_id           UUID PRIMARY KEY,
+    consent_granted   BOOLEAN NOT NULL DEFAULT TRUE,
+    consent_timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+    user_id     UUID PRIMARY KEY,
+    daily_limit INT NOT NULL DEFAULT 10,
+    daily_used  INT NOT NULL DEFAULT 0,
+    last_reset  DATE NOT NULL DEFAULT CURRENT_DATE
+);
+
+-- ── Submissions (parent) ──────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS submissions (
+    request_id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id              UUID,
+    submitted_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    submission_validated BOOLEAN NOT NULL DEFAULT FALSE,
+    rejection_type       TEXT,
+    rejection_message    TEXT,
+    model_version        TEXT NOT NULL DEFAULT 'claude-opus-4-8',
+    capture_source       TEXT NOT NULL DEFAULT 'web_form',
+    harness_run_id       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS submission_text (
+    request_id UUID PRIMARY KEY REFERENCES submissions(request_id) ON DELETE CASCADE,
+    input_text TEXT
+);
+
+-- ── Context reviewer ──────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS context_log (
+    request_id        UUID PRIMARY KEY REFERENCES submissions(request_id) ON DELETE CASCADE,
+    context_approved  BOOLEAN NOT NULL,
+    rejection_type    context_rejection_type,
+    rejection_message TEXT,
+    analysis_domain   TEXT,
+    analysis_type     TEXT,
+    extracted_context JSONB,
+    reasoning_summary TEXT,
+    status            context_status NOT NULL,
+    error_detail      TEXT,
+    started_at        TIMESTAMPTZ NOT NULL,
+    completed_at      TIMESTAMPTZ NOT NULL,
+    latency_ms        INT NOT NULL,
+    reviewer_backend  TEXT NOT NULL,
+    tokens_in         INT,
+    tokens_out        INT
+);
+
+-- ── Critique log (report-level) ───────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS critique_log (
+    request_id         UUID PRIMARY KEY REFERENCES submissions(request_id) ON DELETE CASCADE,
+    status             critique_status NOT NULL DEFAULT 'in_progress',
+    verdict            verdict_enum,
+    finding_count      INT,
+    highest_severity   severity_enum,
+    report_return_time TIMESTAMPTZ,
+    latency_ms_token   INT,
+    latency_ms_total   INT
+);
+
+-- ── Reviewer log ─────────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS reviewer_log (
+    request_id        UUID NOT NULL REFERENCES submissions(request_id) ON DELETE CASCADE,
+    category          reviewer_category NOT NULL,
+    status            reviewer_status NOT NULL,
+    findings          JSONB,
+    reasoning_summary TEXT,
+    error_detail      TEXT,
+    started_at        TIMESTAMPTZ NOT NULL,
+    completed_at      TIMESTAMPTZ NOT NULL,
+    latency_ms        INT NOT NULL,
+    reviewer_backend  TEXT NOT NULL,
+    tokens_in         INT,
+    tokens_out        INT,
+    PRIMARY KEY (request_id, category)
+);
+
+-- ── Attachments ───────────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS submission_attachments (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    request_id        UUID NOT NULL REFERENCES submissions(request_id) ON DELETE CASCADE,
+    attachment_type   attachment_type NOT NULL,
+    storage_url       TEXT,
+    original_filename TEXT NOT NULL,
+    mime_type         TEXT NOT NULL,
+    size_bytes        INT NOT NULL,
+    position          INT NOT NULL,
+    validation_status attachment_validation_status NOT NULL DEFAULT 'accepted',
+    uploaded_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ── Chat log ──────────────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS chat_log (
+    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    request_id         UUID NOT NULL REFERENCES submissions(request_id) ON DELETE CASCADE,
+    turn_index         INT NOT NULL,
+    role               chat_role NOT NULL,
+    content            TEXT NOT NULL,
+    cache_read_tokens  INT,
+    cache_write_tokens INT,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ── User feedback ─────────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS user_feedback (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    request_id        UUID NOT NULL REFERENCES submissions(request_id) ON DELETE CASCADE,
+    target_type       feedback_target NOT NULL,
+    reviewer_category reviewer_category,
+    finding_index     INT,
+    chat_log_id       UUID REFERENCES chat_log(id) ON DELETE CASCADE,
+    vote              vote_enum NOT NULL,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_finding_feedback
+    ON user_feedback (request_id, reviewer_category, finding_index)
+    WHERE target_type = 'finding';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_feedback
+    ON user_feedback (chat_log_id)
+    WHERE target_type = 'chat_message';

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Circuit — Local Test Harness</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: monospace; background: #0f0f0f; color: #e0e0e0; padding: 24px; line-height: 1.6; }
+    h1 { color: #fff; margin-bottom: 4px; }
+    .sub { color: #888; font-size: 12px; margin-bottom: 24px; }
+    section { margin-bottom: 24px; }
+    label { display: block; font-size: 12px; color: #888; margin-bottom: 6px; }
+    textarea {
+      width: 100%; height: 160px; background: #1a1a1a; color: #e0e0e0;
+      border: 1px solid #333; border-radius: 4px; padding: 10px;
+      font-family: monospace; font-size: 13px; resize: vertical;
+    }
+    button {
+      background: #2563eb; color: #fff; border: none; padding: 10px 24px;
+      border-radius: 4px; cursor: pointer; font-size: 14px; margin-right: 8px;
+    }
+    button:disabled { background: #374151; cursor: not-allowed; }
+    button.secondary { background: #1a1a1a; border: 1px solid #333; }
+
+    /* Progress bar */
+    #progress-section { display: none; }
+    #progress-bar-wrap { background: #1a1a1a; border-radius: 4px; height: 8px; overflow: hidden; margin: 12px 0; }
+    #progress-bar { height: 100%; width: 0; background: #2563eb; transition: width 0.3s; }
+    #progress-label { font-size: 12px; color: #888; }
+
+    /* Report */
+    #report-section { display: none; }
+    .verdict { font-size: 20px; font-weight: bold; margin: 12px 0; }
+    .verdict.usable { color: #22c55e; }
+    .verdict.needs_revision { color: #f59e0b; }
+    .verdict.walk_away { color: #ef4444; }
+    .finding {
+      background: #1a1a1a; border: 1px solid #333; border-radius: 4px;
+      padding: 12px; margin-bottom: 10px;
+    }
+    .finding .cat { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.1em; }
+    .finding .sev { display: inline-block; padding: 2px 8px; border-radius: 2px; font-size: 11px; font-weight: bold; margin: 4px 0; }
+    .finding .sev.critical { background: #7f1d1d; color: #fca5a5; }
+    .finding .sev.standard { background: #1c3557; color: #93c5fd; }
+    .finding p { font-size: 13px; margin-top: 6px; }
+    .finding .evidence { color: #9ca3af; font-size: 12px; margin-top: 4px; border-left: 2px solid #374151; padding-left: 8px; }
+    .finding .guidance { color: #6ee7b7; font-size: 12px; margin-top: 4px; }
+
+    /* Chat */
+    #chat-section { display: none; margin-top: 24px; }
+    #chat-log { background: #1a1a1a; border: 1px solid #333; border-radius: 4px; padding: 12px; min-height: 80px; max-height: 320px; overflow-y: auto; margin-bottom: 10px; font-size: 13px; }
+    .msg { margin-bottom: 10px; }
+    .msg.user { color: #93c5fd; }
+    .msg.assistant { color: #e0e0e0; }
+    .msg .role { font-size: 11px; color: #888; }
+    #chat-input-row { display: flex; gap: 8px; }
+    #chat-input { flex: 1; background: #1a1a1a; color: #e0e0e0; border: 1px solid #333; border-radius: 4px; padding: 8px; font-family: monospace; font-size: 13px; }
+
+    /* Log */
+    #sse-log { background: #0a0a0a; border: 1px solid #1a1a1a; border-radius: 4px; padding: 12px; font-size: 11px; max-height: 240px; overflow-y: auto; color: #6b7280; white-space: pre-wrap; word-break: break-all; }
+    .log-event { margin-bottom: 4px; }
+    .log-event.progress { color: #3b82f6; }
+    .log-event.report { color: #22c55e; }
+    .log-event.error, .log-event.context_rejected, .log-event.review_failed { color: #ef4444; }
+    .log-event.delta { color: #9ca3af; }
+  </style>
+</head>
+<body>
+  <h1>Circuit</h1>
+  <p class="sub">Local test harness — Phase 1 (stubs). Backend at http://localhost:8080</p>
+
+  <!-- Submission -->
+  <section>
+    <label>Paste analysis text (or leave blank to test Gate 1 rejection)</label>
+    <textarea id="analysis-text" placeholder="Paste an analysis here…"></textarea>
+    <div style="margin-top:10px">
+      <button id="submit-btn" onclick="submitAnalysis()">Run Review</button>
+      <button class="secondary" onclick="resetUI()">Reset</button>
+    </div>
+  </section>
+
+  <!-- Progress -->
+  <section id="progress-section">
+    <label>Review progress</label>
+    <div id="progress-bar-wrap"><div id="progress-bar"></div></div>
+    <div id="progress-label">Starting…</div>
+  </section>
+
+  <!-- Report -->
+  <section id="report-section">
+    <h2 style="margin-bottom:8px">Report</h2>
+    <div id="verdict-display" class="verdict"></div>
+    <div id="meta-display" style="font-size:12px; color:#888; margin-bottom:14px"></div>
+    <div id="findings-display"></div>
+  </section>
+
+  <!-- Chat -->
+  <section id="chat-section">
+    <h2 style="margin-bottom:8px">Follow-up</h2>
+    <div id="chat-log"></div>
+    <div id="chat-input-row">
+      <input id="chat-input" type="text" placeholder="Ask a follow-up question…" onkeydown="if(event.key==='Enter') sendChat()">
+      <button onclick="sendChat()">Send</button>
+    </div>
+  </section>
+
+  <!-- SSE event log -->
+  <section style="margin-top:24px">
+    <label>SSE event log</label>
+    <div id="sse-log"></div>
+  </section>
+
+  <script>
+    const BASE = 'http://localhost:8080';
+    let currentSessionId = null;
+    let chatEventSource = null;
+    let currentAssistantMsg = null;
+
+    function logEvent(eventName, data) {
+      const el = document.getElementById('sse-log');
+      const line = document.createElement('div');
+      line.className = `log-event ${eventName}`;
+      line.textContent = `[${eventName}] ${typeof data === 'string' ? data : JSON.stringify(data, null, 2)}`;
+      el.appendChild(line);
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function setProgress(step, total, label) {
+      const pct = Math.round((step / total) * 100);
+      document.getElementById('progress-bar').style.width = pct + '%';
+      document.getElementById('progress-label').textContent = label;
+    }
+
+    async function submitAnalysis() {
+      resetUI();
+      const text = document.getElementById('analysis-text').value.trim();
+      document.getElementById('submit-btn').disabled = true;
+      document.getElementById('progress-section').style.display = 'block';
+      setProgress(0, 8, 'Submitting…');
+
+      const form = new FormData();
+      if (text) form.append('text', text);
+
+      try {
+        const res = await fetch(`${BASE}/api/submissions`, { method: 'POST', body: form });
+        if (!res.ok) { logEvent('http-error', `${res.status} ${res.statusText}`); return; }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop();
+          for (const part of parts) {
+            if (!part.trim()) continue;
+            const lines = part.split('\n');
+            let eventName = 'message', dataStr = '';
+            for (const l of lines) {
+              if (l.startsWith('event: ')) eventName = l.slice(7).trim();
+              else if (l.startsWith('data: ')) dataStr = l.slice(6).trim();
+              else if (l.startsWith(': ')) { /* heartbeat */ }
+            }
+            if (!dataStr) continue;
+            const data = JSON.parse(dataStr);
+            logEvent(eventName, data);
+            handleStreamEvent(eventName, data);
+          }
+        }
+      } catch (e) {
+        logEvent('fetch-error', String(e));
+      } finally {
+        document.getElementById('submit-btn').disabled = false;
+      }
+    }
+
+    function handleStreamEvent(name, data) {
+      if (name === 'progress') {
+        const label = data.phase === 'context'
+          ? 'Context review…'
+          : `Critique reviewer ${data.step - 1}/7 complete`;
+        setProgress(data.step, data.total, label);
+      } else if (name === 'context_rejected') {
+        document.getElementById('progress-label').textContent = '✗ ' + data.message;
+        document.getElementById('progress-bar').style.background = '#ef4444';
+      } else if (name === 'review_failed') {
+        document.getElementById('progress-label').textContent = '✗ ' + data.message;
+        document.getElementById('progress-bar').style.background = '#ef4444';
+      } else if (name === 'error') {
+        document.getElementById('progress-label').textContent = '✗ ' + data.message;
+        document.getElementById('progress-bar').style.background = '#ef4444';
+      } else if (name === 'report') {
+        setProgress(8, 8, '✓ Review complete');
+        renderReport(data);
+        currentSessionId = data.session_id;
+        openChatStream(data.session_id);
+      }
+    }
+
+    function renderReport(data) {
+      document.getElementById('report-section').style.display = 'block';
+      const v = data.verdict;
+      const el = document.getElementById('verdict-display');
+      el.textContent = { usable: '✓ Usable', needs_revision: '⚠ Needs Revision', walk_away: '✗ Walk Away' }[v] || v;
+      el.className = `verdict ${v}`;
+      document.getElementById('meta-display').textContent =
+        `${data.finding_count} finding(s) · highest severity: ${data.highest_severity || 'none'}`;
+
+      const container = document.getElementById('findings-display');
+      container.innerHTML = '';
+      const bycat = data.report?.findings_by_category || {};
+      for (const [cat, findings] of Object.entries(bycat)) {
+        if (!findings.length) continue;
+        for (const f of findings) {
+          const d = document.createElement('div');
+          d.className = 'finding';
+          d.innerHTML = `
+            <div class="cat">${cat.replace(/_/g, ' ')}</div>
+            <span class="sev ${f.severity}">${f.severity}</span>
+            <p>${f.explanation}</p>
+            <div class="evidence">${f.evidence}</div>
+            <div class="guidance">Next step: ${f.next_step_guidance}</div>
+          `;
+          container.appendChild(d);
+        }
+      }
+      if (data.unavailable_categories?.length) {
+        const d = document.createElement('div');
+        d.style.cssText = 'color:#888;font-size:12px;margin-top:10px';
+        d.textContent = 'Unavailable: ' + data.unavailable_categories.map(u => u.category).join(', ');
+        container.appendChild(d);
+      }
+    }
+
+    function openChatStream(sessionId) {
+      document.getElementById('chat-section').style.display = 'block';
+      if (chatEventSource) chatEventSource.close();
+      chatEventSource = new EventSource(`${BASE}/api/sessions/${sessionId}/stream`);
+
+      chatEventSource.addEventListener('delta', e => {
+        const { text } = JSON.parse(e.data);
+        logEvent('delta', text);
+        if (!currentAssistantMsg) {
+          currentAssistantMsg = appendChatMsg('assistant', '');
+        }
+        currentAssistantMsg.querySelector('.content').textContent += text;
+        document.getElementById('chat-log').scrollTop = 9999;
+      });
+
+      chatEventSource.addEventListener('message_complete', e => {
+        logEvent('message_complete', JSON.parse(e.data));
+        currentAssistantMsg = null;
+      });
+
+      chatEventSource.addEventListener('error', e => {
+        logEvent('chat-error', 'SSE connection error');
+      });
+    }
+
+    function appendChatMsg(role, content) {
+      const log = document.getElementById('chat-log');
+      const d = document.createElement('div');
+      d.className = `msg ${role}`;
+      d.innerHTML = `<div class="role">${role}</div><div class="content">${content}</div>`;
+      log.appendChild(d);
+      log.scrollTop = log.scrollHeight;
+      return d;
+    }
+
+    async function sendChat() {
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text || !currentSessionId) return;
+      input.value = '';
+      appendChatMsg('user', text);
+      currentAssistantMsg = null;
+
+      await fetch(`${BASE}/api/sessions/${currentSessionId}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: text }),
+      });
+    }
+
+    function resetUI() {
+      currentSessionId = null;
+      if (chatEventSource) { chatEventSource.close(); chatEventSource = null; }
+      document.getElementById('progress-section').style.display = 'none';
+      document.getElementById('report-section').style.display = 'none';
+      document.getElementById('chat-section').style.display = 'none';
+      document.getElementById('progress-bar').style.width = '0';
+      document.getElementById('progress-bar').style.background = '#2563eb';
+      document.getElementById('findings-display').innerHTML = '';
+      document.getElementById('chat-log').innerHTML = '';
+      document.getElementById('sse-log').innerHTML = '';
+    }
+  </script>
+</body>
+</html>

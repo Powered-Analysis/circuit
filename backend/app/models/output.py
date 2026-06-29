@@ -1,0 +1,148 @@
+"""Output models: findings, reviewer results, and assembled reports (PRD 3)."""
+from __future__ import annotations
+
+from datetime import datetime
+from enum import Enum
+from uuid import UUID
+
+from pydantic import BaseModel, field_validator
+
+
+class ReviewerCategory(str, Enum):
+    measurement = "measurement"
+    selection_bias = "selection_bias"
+    correlation_causation = "correlation_causation"
+    small_sample_high_variance = "small_sample_high_variance"
+    missing_data = "missing_data"
+    outliers = "outliers"
+    data_visualization = "data_visualization"
+
+
+ALL_CATEGORIES = list(ReviewerCategory)
+
+
+class Severity(str, Enum):
+    critical = "critical"
+    standard = "standard"
+
+
+class Finding(BaseModel):
+    error_category: ReviewerCategory
+    severity: Severity
+    explanation: str
+    evidence: str
+    next_step_guidance: str
+    not_fixable: bool = False
+
+
+class ReviewerStatus(str, Enum):
+    success = "success"
+    timeout = "timeout"
+    schema_error = "schema_error"
+    api_error = "api_error"
+    no_findings = "no_findings"
+    inconclusive = "inconclusive"
+
+
+class ReviewerResult(BaseModel):
+    category: ReviewerCategory
+    status: ReviewerStatus
+    findings: list[Finding] | None = None
+    reasoning_summary: str | None = None
+    error_detail: str | None = None
+    started_at: datetime
+    completed_at: datetime
+    latency_ms: int
+    reviewer_backend: str
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+
+
+# ── Context reviewer ──────────────────────────────────────────────────────────
+
+class ExtractedContext(BaseModel):
+    research_question: str | None = None
+    data_sources: str | None = None
+    hypotheses: str | None = None
+    analytic_methods: str | None = None
+    key_findings: str | None = None
+
+
+class ContextRejectionType(str, Enum):
+    raw_data = "raw_data"
+    conversational_prompt = "conversational_prompt"
+    non_analytical = "non_analytical"
+    incoherent = "incoherent"
+    not_english = "not_english"
+    other = "other"
+
+
+class ContextStatus(str, Enum):
+    success = "success"
+    timeout = "timeout"
+    schema_error = "schema_error"
+    api_error = "api_error"
+
+
+class ContextReviewerResult(BaseModel):
+    context_approved: bool
+    rejection_type: ContextRejectionType | None = None
+    rejection_message: str | None = None
+    analysis_domain: str | None = None
+    analysis_type: str | None = None
+    extracted_text: str | None = None  # one-time parsed text from attachments
+    extracted_context: ExtractedContext | None = None
+    reasoning_summary: str  # required, non-empty
+    status: ContextStatus
+    error_detail: str | None = None
+    started_at: datetime
+    completed_at: datetime
+    latency_ms: int
+    reviewer_backend: str
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+
+    @field_validator("reasoning_summary")
+    @classmethod
+    def summary_not_empty(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("reasoning_summary must not be empty")
+        return v
+
+
+# ── Input passed to critique reviewers ───────────────────────────────────────
+
+class CritiqueReviewerInput(BaseModel):
+    request_id: UUID
+    pasted_text: str | None = None
+    extracted_text: str | None = None  # parsed from attachments by context reviewer
+    figure_bytes: bytes | None = None  # data_visualization reviewer only
+    analysis_domain: str
+    analysis_type: str
+    extracted_context: ExtractedContext
+
+    model_config = {"arbitrary_types_allowed": True}
+
+
+# ── Assembled report ──────────────────────────────────────────────────────────
+
+class Verdict(str, Enum):
+    usable = "usable"
+    needs_revision = "needs_revision"
+    walk_away = "walk_away"
+
+
+class UnavailableCategory(BaseModel):
+    category: ReviewerCategory
+    reason: str  # "timeout" | "api_error" | "schema_error"
+
+
+class AssembledReport(BaseModel):
+    request_id: UUID
+    session_id: str
+    verdict: Verdict
+    finding_count: int
+    highest_severity: Severity | None
+    findings_by_category: dict[str, list[Finding]]
+    unavailable_categories: list[UnavailableCategory]
+    permalink: str
