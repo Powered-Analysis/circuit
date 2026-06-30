@@ -2,4 +2,4 @@
 from app.reviewers._stub_base import StubCritiqueReviewer
 from app.models.output import ReviewerCategory
 
-CorrelationCausationReviewer = lambda: StubCritiqueReviewer(ReviewerCategory.correlation_causation, emit_finding=False)
+CorrelationCausationReviewer = lambda: StubCritiqueReviewer(ReviewerCategory.correlation_causation, finding_count=0)

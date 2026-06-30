@@ -2,4 +2,4 @@
 from app.reviewers._stub_base import StubCritiqueReviewer
 from app.models.output import ReviewerCategory
 
-OutliersReviewer = lambda: StubCritiqueReviewer(ReviewerCategory.outliers, emit_finding=True)
+OutliersReviewer = lambda: StubCritiqueReviewer(ReviewerCategory.outliers, finding_count=1)

@@ -25,12 +25,12 @@ _FINDING_SCHEMA: dict = {
         "remediation_outlook": {"type": "string"},
         "not_fixable": {"type": "boolean"},
         "evidence": {"type": "string"},
-        "plain_english_explanation": {"type": "string"},
+        "explanation": {"type": "string"},
         "next_step": {"type": "string"},
     },
     "required": [
         "severity", "remediation_outlook", "not_fixable",
-        "evidence", "plain_english_explanation", "next_step",
+        "evidence", "explanation", "next_step",
     ],
     "additionalProperties": False,
 }
@@ -48,7 +48,7 @@ OUTPUT_SCHEMA: dict = {
 _COMMON_STYLE_FOOTER = """\
 
 --- OUTPUT STYLE ---
-Write plain_english_explanation for non-technical business leaders (BizOps, RevOps, Chief of Staff). \
+Write explanation for non-technical business leaders (BizOps, RevOps, Chief of Staff). \
 No statistical jargon. Explain why the finding matters in business terms.
 
 Write evidence as a direct quote or close paraphrase of the exact passage that grounds the finding.
@@ -106,7 +106,7 @@ def _parse_findings(payload: dict, category: ReviewerCategory) -> list[Finding]:
             remediation_outlook=item.get("remediation_outlook", ""),
             not_fixable=bool(item.get("not_fixable", False)),
             evidence=item.get("evidence", ""),
-            plain_english_explanation=item.get("plain_english_explanation", ""),
+            explanation=item.get("explanation", ""),
             next_step=item.get("next_step", ""),
         ))
     return findings

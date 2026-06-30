@@ -25,15 +25,15 @@ def _stub_finding(category: ReviewerCategory, severity: Severity = Severity.stan
         remediation_outlook="[STUB] This finding can likely be addressed through revision.",
         not_fixable=False,
         evidence="[STUB] The analysis states a result without accounting for a key confounding factor.",
-        plain_english_explanation=f"[STUB] Potential {category.value.replace('_', ' ')} issue detected in the submitted analysis.",
+        explanation=f"[STUB] Potential {category.value.replace('_', ' ')} issue detected in the submitted analysis.",
         next_step=f"[STUB] Ask your analytics tool: 'Does this analysis account for {category.value.replace('_', ' ')} concerns?'",
     )
 
 
 class StubCritiqueReviewer:
-    def __init__(self, category: ReviewerCategory, emit_finding: bool = True) -> None:
+    def __init__(self, category: ReviewerCategory, finding_count: int = 1) -> None:
         self.category = category
-        self.emit_finding = emit_finding
+        self.finding_count = finding_count
 
     async def review(self, inp: CritiqueReviewerInput) -> ReviewerResult:
         started = datetime.now(timezone.utc)
@@ -41,16 +41,21 @@ class StubCritiqueReviewer:
         await asyncio.sleep(random.uniform(0.3, 2.0))
         completed = datetime.now(timezone.utc)
 
-        findings = [_stub_finding(self.category)] if self.emit_finding else []
+        findings = [_stub_finding(self.category) for _ in range(self.finding_count)]
         status = ReviewerStatus.success if findings else ReviewerStatus.no_findings
+
+        finding_label = (
+            "No issues detected." if not findings
+            else f"{len(findings)} potential issue{'s' if len(findings) > 1 else ''} found."
+        )
 
         return ReviewerResult(
             category=self.category,
             status=status,
-            findings=findings if findings else [],
+            findings=findings,
             reasoning_summary=(
                 f"[STUB] Reviewed for {self.category.value.replace('_', ' ')} issues. "
-                f"{'One potential issue found.' if self.emit_finding else 'No issues detected.'}"
+                f"{finding_label}"
             ),
             started_at=started,
             completed_at=completed,

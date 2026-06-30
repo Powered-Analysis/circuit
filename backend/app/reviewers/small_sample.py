@@ -2,4 +2,4 @@
 from app.reviewers._stub_base import StubCritiqueReviewer
 from app.models.output import ReviewerCategory
 
-SmallSampleReviewer = lambda: StubCritiqueReviewer(ReviewerCategory.small_sample_high_variance, emit_finding=True)
+SmallSampleReviewer = lambda: StubCritiqueReviewer(ReviewerCategory.small_sample_high_variance, finding_count=1)

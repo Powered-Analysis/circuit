@@ -32,7 +32,7 @@ class Finding(BaseModel):
     remediation_outlook: str
     not_fixable: bool = False
     evidence: str
-    plain_english_explanation: str
+    explanation: str
     next_step: str
 
 
