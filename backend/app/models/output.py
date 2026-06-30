@@ -29,10 +29,11 @@ class Severity(str, Enum):
 class Finding(BaseModel):
     error_category: ReviewerCategory
     severity: Severity
-    explanation: str
-    evidence: str
-    next_step_guidance: str
+    remediation_outlook: str
     not_fixable: bool = False
+    evidence: str
+    explanation: str
+    next_step: str
 
 
 class ReviewerStatus(str, Enum):

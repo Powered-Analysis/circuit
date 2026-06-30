@@ -179,9 +179,10 @@
 
     function handleStreamEvent(name, data) {
       if (name === 'progress') {
+        const critiquePct = Math.round(((data.step - 1) / 7) * 100);
         const label = data.phase === 'context'
           ? 'Context review…'
-          : `Critique reviewer ${data.step - 1}/7 complete`;
+          : `Critique review ${critiquePct}% complete`;
         setProgress(data.step, data.total, label);
       } else if (name === 'context_rejected') {
         document.getElementById('progress-label').textContent = '✗ ' + data.message;
@@ -222,7 +223,7 @@
             <span class="sev ${f.severity}">${f.severity}</span>
             <p>${f.explanation}</p>
             <div class="evidence">${f.evidence}</div>
-            <div class="guidance">Next step: ${f.next_step_guidance}</div>
+            <div class="guidance">Next step: ${f.next_step}</div>
           `;
           container.appendChild(d);
         }

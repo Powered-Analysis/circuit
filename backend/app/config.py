@@ -14,7 +14,7 @@ class Settings(BaseSettings):
 
     # Reviewer config
     reviewer_model: str = "claude-opus-4-8"
-    reviewer_timeout_seconds: int = 60
+    reviewer_timeout_seconds: int = 120
     chat_model: str = "claude-sonnet-4-6"
 
 

@@ -2,4 +2,4 @@
 from app.reviewers._stub_base import StubCritiqueReviewer
 from app.models.output import ReviewerCategory
 
-SelectionBiasReviewer = lambda: StubCritiqueReviewer(ReviewerCategory.selection_bias, emit_finding=True)
+SelectionBiasReviewer = lambda: StubCritiqueReviewer(ReviewerCategory.selection_bias, finding_count=2)
