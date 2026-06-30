@@ -22,10 +22,11 @@ def _stub_finding(category: ReviewerCategory, severity: Severity = Severity.stan
     return Finding(
         error_category=category,
         severity=severity,
-        explanation=f"[STUB] Potential {category.value.replace('_', ' ')} issue detected in the submitted analysis.",
-        evidence="[STUB] The analysis states a result without accounting for a key confounding factor.",
-        next_step_guidance=f"[STUB] Ask your analytics tool: 'Does this analysis account for {category.value.replace('_', ' ')} concerns?'",
+        remediation_outlook="[STUB] This finding can likely be addressed through revision.",
         not_fixable=False,
+        evidence="[STUB] The analysis states a result without accounting for a key confounding factor.",
+        plain_english_explanation=f"[STUB] Potential {category.value.replace('_', ' ')} issue detected in the submitted analysis.",
+        next_step=f"[STUB] Ask your analytics tool: 'Does this analysis account for {category.value.replace('_', ' ')} concerns?'",
     )
 
 
