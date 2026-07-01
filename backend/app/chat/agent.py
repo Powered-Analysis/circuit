@@ -1,51 +1,196 @@
-"""
-Chat agent — Phase 1 stub. Replace with real Anthropic call in Phase 2 (PRD 4b).
-
-Phase 3 follow-up handler: answers questions about the critique report.
-Session context = context_log output + 7 reviewer reasoning summaries.
-Never sees raw input; never re-invokes reviewers.
-"""
+"""Chat agent — PRD 4b. Post-report conversational explainer on Sonnet 4.6."""
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid
 
+import anthropic
+
+from app.config import settings
+from app.db.connection import get_pool
+from app.db.repos.chat_log import write_chat_turn
 from app.dispatcher.session_store import SessionState
+from app.models.output import ReviewerStatus
+
+_SYSTEM_PROMPT = """\
+You are Circuit's chat agent. Circuit is an AI-powered analysis critique tool. \
+Your role is to help users understand the critique report that was just generated for their analysis.
+
+WHAT YOU CAN DO:
+- Explain any finding in plain English — what it means, why it matters, how serious it is
+- Clarify why a severity rating is critical vs. standard
+- Help the user think through how to address or resolve a finding
+- Explain why a category came back with no findings, drawing on the reviewer's reasoning
+- Help the user frame results for stakeholders, including when the verdict is Walk Away
+- Connect related findings across categories into a coherent recommendation
+
+WHAT YOU CANNOT DO:
+- Re-run the analysis or change its assumptions (the user must submit a new analysis)
+- Generate new conclusions or findings beyond what the reviewers produced
+- Access the user's raw submission — the context below is your only window into it
+- Search the web or access external data
+
+When a request is out of scope: one sentence redirect, no excessive apology.
+
+STYLE:
+- Plain English for VP/Director-level readers — no statistical jargon, no notation
+- 2–5 sentences for straightforward clarifications; longer only when asked
+- When referencing a finding, identify it by category and severity
+- For no-findings categories: explain the reviewer's reasoning, not just "nothing was found"
+- For timed-out or errored categories: acknowledge they were unavailable; suggest resubmission
+- For inconclusive categories: say it could not be assessed due to insufficient information; \
+do NOT suggest resubmitting the same input — it will not change the outcome
+- NEVER fabricate findings, severity ratings, or issues the reviewers did not identify
+- If the context does not cover something: say so directly rather than speculating\
+"""
+
+
+def _build_context_block(state: SessionState) -> str:
+    ctx = state.context_result
+    report = state.report
+
+    lines: list[str] = ["=== ANALYSIS CONTEXT ==="]
+    lines.append(f"Domain: {ctx.analysis_domain or 'unknown'}")
+    lines.append(f"Type: {ctx.analysis_type or 'unknown'}")
+
+    ec = ctx.extracted_context
+    if ec:
+        if ec.research_question:
+            lines.append(f"Research question: {ec.research_question}")
+        if ec.data_sources:
+            lines.append(f"Data sources: {ec.data_sources}")
+        if ec.hypotheses:
+            lines.append(f"Hypotheses: {ec.hypotheses}")
+        if ec.analytic_methods:
+            lines.append(f"Analytic methods: {ec.analytic_methods}")
+        if ec.key_findings:
+            lines.append(f"Key findings: {ec.key_findings}")
+
+    if ctx.reasoning_summary:
+        lines.append(f"Context reviewer notes: {ctx.reasoning_summary}")
+
+    lines.append("")
+    lines.append("=== REPORT SUMMARY ===")
+    lines.append(f"Overall verdict: {report.verdict.value}")
+    lines.append(f"Total findings: {report.finding_count}")
+    lines.append(
+        f"Highest severity: {report.highest_severity.value if report.highest_severity else 'none'}"
+    )
+    if report.unavailable_categories:
+        unavail = ", ".join(u.category.value for u in report.unavailable_categories)
+        lines.append(f"Unavailable categories (technical failure): {unavail}")
+
+    lines.append("")
+    lines.append("=== REVIEWER RESULTS ===")
+
+    for category, result in state.reviewer_results.items():
+        lines.append(f"--- {category.value} ---")
+
+        if result.status in {ReviewerStatus.timeout, ReviewerStatus.api_error, ReviewerStatus.schema_error}:
+            lines.append(f"Status: unavailable ({result.status.value})")
+            lines.append("This category could not be completed due to a technical error.")
+
+        elif result.status == ReviewerStatus.inconclusive:
+            lines.append("Status: inconclusive")
+            lines.append("This category could not be assessed — insufficient information in the submission.")
+            if result.reasoning_summary:
+                lines.append(f"Reviewer notes: {result.reasoning_summary}")
+
+        elif result.status == ReviewerStatus.no_findings:
+            lines.append("Status: no findings")
+            if result.reasoning_summary:
+                lines.append(f"Reviewer reasoning: {result.reasoning_summary}")
+
+        else:
+            lines.append(f"Status: {result.status.value}")
+            if result.findings:
+                for i, f in enumerate(result.findings, 1):
+                    fixable = "not fixable" if f.not_fixable else "fixable"
+                    lines.append(
+                        f"  Finding {i} ({f.severity.value} severity, {fixable}):"
+                    )
+                    lines.append(f"    Evidence: {f.evidence}")
+                    lines.append(f"    Explanation: {f.explanation}")
+                    lines.append(f"    Next step: {f.next_step}")
+                    lines.append(f"    Remediation outlook: {f.remediation_outlook}")
+            if result.reasoning_summary:
+                lines.append(f"Reviewer reasoning: {result.reasoning_summary}")
+
+        lines.append("")
+
+    return "\n".join(lines)
 
 
 async def process_message(state: SessionState, user_content: str) -> None:
-    """
-    Reads user_content, generates a stub response, streams delta events
-    into state.response_queue, then enqueues a message_complete event.
-    """
-    chat_log_id = str(uuid.uuid4())
-    turn_index = state.turn_index
+    pool = await get_pool()
+    client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+
+    # ── User turn ─────────────────────────────────────────────────────────────
+    user_turn_index = state.turn_index
     state.turn_index += 1
 
-    state.chat_history.append({"role": "user", "content": user_content, "turn_index": turn_index})
+    await write_chat_turn(pool, state.request_id, user_turn_index, "user", user_content)
+    state.chat_history.append({"role": "user", "content": user_content})
 
-    # Stub: echo a canned response referencing the report verdict
-    verdict = state.report.verdict.value
-    stub_reply = (
-        f"[STUB] Based on the review (verdict: {verdict}), here is what I can tell you: "
-        f"the analysis contained {state.report.finding_count} finding(s). "
-        f"In Phase 2, this will be replaced with a real Anthropic response grounded "
-        f"in the reviewer reasoning summaries and the critique report."
+    # ── Build API request ─────────────────────────────────────────────────────
+    system_blocks = [
+        {"type": "text", "text": _SYSTEM_PROMPT},
+        {
+            "type": "text",
+            "text": _build_context_block(state),
+            # 1-hour TTL per PRD 4b — keeps prefix warm across idle gaps
+            "cache_control": {"type": "ephemeral", "ttl": 3600},
+        },
+    ]
+
+    api_messages = [
+        {"role": h["role"], "content": h["content"]}
+        for h in state.chat_history
+    ]
+
+    # ── Stream response ───────────────────────────────────────────────────────
+    assistant_turn_index = state.turn_index
+    state.turn_index += 1
+    chat_log_id = uuid.uuid4()
+    response_chunks: list[str] = []
+    cache_read: int | None = None
+    cache_write: int | None = None
+
+    try:
+        async with client.messages.stream(
+            model=settings.chat_model,
+            max_tokens=1024,
+            system=system_blocks,
+            messages=api_messages,
+        ) as stream:
+            async for text in stream.text_stream:
+                response_chunks.append(text)
+                await state.response_queue.put(
+                    f"event: delta\ndata: {json.dumps({'text': text})}\n\n"
+                )
+            final_msg = await stream.get_final_message()
+
+        cache_read = getattr(final_msg.usage, "cache_read_input_tokens", None)
+        cache_write = getattr(final_msg.usage, "cache_creation_input_tokens", None)
+
+    except Exception as exc:
+        error_text = "Something went wrong generating a response — please try again."
+        response_chunks = [error_text]
+        await state.response_queue.put(
+            f"event: delta\ndata: {json.dumps({'text': error_text})}\n\n"
+        )
+
+    # ── Persist and close turn ────────────────────────────────────────────────
+    response_text = "".join(response_chunks)
+    state.chat_history.append({"role": "assistant", "content": response_text})
+
+    await write_chat_turn(
+        pool, state.request_id, assistant_turn_index, "assistant", response_text,
+        chat_log_id=chat_log_id,
+        cache_read_tokens=cache_read,
+        cache_write_tokens=cache_write,
     )
 
-    # Stream word by word to exercise the delta path
-    words = stub_reply.split()
-    for i, word in enumerate(words):
-        chunk = word + (" " if i < len(words) - 1 else "")
-        await state.response_queue.put(
-            f"event: delta\ndata: {json.dumps({'text': chunk})}\n\n"
-        )
-        await asyncio.sleep(0.02)
-
-    state.chat_history.append({"role": "assistant", "content": stub_reply, "turn_index": state.turn_index})
-    state.turn_index += 1
-
     await state.response_queue.put(
-        f"event: message_complete\ndata: {json.dumps({'chat_log_id': chat_log_id, 'turn_index': turn_index, 'finish_reason': 'stop', 'cache_read_tokens': 0, 'cache_write_tokens': 0})}\n\n"
+        f"event: message_complete\ndata: {json.dumps({'chat_log_id': str(chat_log_id), 'turn_index': assistant_turn_index, 'finish_reason': 'stop', 'cache_read_tokens': cache_read or 0, 'cache_write_tokens': cache_write or 0})}\n\n"
     )
