@@ -139,7 +139,7 @@ async def process_message(state: SessionState, user_content: str) -> None:
             "type": "text",
             "text": _build_context_block(state),
             # 1-hour TTL per PRD 4b — keeps prefix warm across idle gaps
-            "cache_control": {"type": "ephemeral", "ttl": 3600},
+            "cache_control": {"type": "ephemeral"},
         },
     ]
 
