@@ -17,6 +17,7 @@ from app.models.output import (
     ReviewerStatus,
     Severity,
 )
+from app.reviewers._prompt_version import hash_prompt
 
 # Per-finding JSON schema — error_category is set in code (fixed per reviewer)
 _FINDING_SCHEMA: dict = {
@@ -155,6 +156,7 @@ class BaseCritiqueReviewer:
 
     def __init__(self) -> None:
         self._client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+        self.prompt_hash = hash_prompt(self.system_prompt)
 
     async def review(self, inp: CritiqueReviewerInput) -> ReviewerResult:
         started = datetime.now(timezone.utc)
@@ -182,6 +184,7 @@ class BaseCritiqueReviewer:
                 completed_at=completed,
                 latency_ms=int((completed - started).total_seconds() * 1000),
                 reviewer_backend=backend,
+                prompt_hash=self.prompt_hash,
             )
 
         try:
@@ -197,6 +200,7 @@ class BaseCritiqueReviewer:
                 completed_at=completed,
                 latency_ms=int((completed - started).total_seconds() * 1000),
                 reviewer_backend=backend,
+                prompt_hash=self.prompt_hash,
             )
 
         completed = datetime.now(timezone.utc)
@@ -212,6 +216,7 @@ class BaseCritiqueReviewer:
                 completed_at=completed,
                 latency_ms=latency_ms,
                 reviewer_backend=backend,
+                prompt_hash=self.prompt_hash,
             )
 
         findings = _parse_findings(payload, self.category)
@@ -229,4 +234,5 @@ class BaseCritiqueReviewer:
             reviewer_backend=backend,
             tokens_in=tokens_in,
             tokens_out=tokens_out,
+            prompt_hash=self.prompt_hash,
         )

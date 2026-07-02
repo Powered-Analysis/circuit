@@ -42,6 +42,7 @@ from app.models.output import (
 )
 from app.reviewers import build_reviewer_registry
 from app.reviewers.context_reviewer import ContextReviewer
+from app.version import APP_VERSION
 
 
 def _sse(event: str, data: dict) -> str:
@@ -115,6 +116,7 @@ async def _run_reviewer_with_timeout(
             completed_at=completed,
             latency_ms=timeout_s * 1000,
             reviewer_backend=f"{settings.reviewer_model}-timeout",
+            prompt_hash=getattr(reviewer, "prompt_hash", None),
         )
 
     if result is not None:
@@ -133,6 +135,7 @@ async def _run_reviewer_with_timeout(
             completed_at=completed,
             latency_ms=int((datetime.now(timezone.utc) - started).total_seconds() * 1000),
             reviewer_backend=f"{settings.reviewer_model}-timeout",
+            prompt_hash=getattr(reviewer, "prompt_hash", None),
         )
 
     completed = datetime.now(timezone.utc)
@@ -151,6 +154,7 @@ async def _run_reviewer_with_timeout(
         completed_at=completed,
         latency_ms=int((completed - started).total_seconds() * 1000),
         reviewer_backend=settings.reviewer_model,
+        prompt_hash=getattr(reviewer, "prompt_hash", None),
     )
 
 
@@ -167,7 +171,7 @@ async def dispatch(
 
     # ── Gate 1 ────────────────────────────────────────────────────────────────
     ok, rejection_type, rejection_message = _gate1_validate(inp)
-    await create_submission(pool, inp, validated=ok)
+    await create_submission(pool, inp, validated=ok, app_version=APP_VERSION)
 
     if not ok:
         yield _sse("error", {"code": rejection_type, "message": rejection_message})

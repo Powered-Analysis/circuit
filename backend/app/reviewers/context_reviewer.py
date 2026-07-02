@@ -15,6 +15,7 @@ from app.models.output import (
     ContextStatus,
     ExtractedContext,
 )
+from app.reviewers._prompt_version import hash_prompt
 
 _SYSTEM_PROMPT = """\
 You are an expert statistical analyst acting as a context reviewer for an analysis critique tool.
@@ -43,6 +44,8 @@ When you ACCEPT, populate:
 
 Keep reasoning_summary concise (2-4 sentences). Be specific about what made you accept or reject.\
 """
+
+_PROMPT_HASH = hash_prompt(_SYSTEM_PROMPT)
 
 _OUTPUT_SCHEMA: dict = {
     "type": "object",
@@ -147,6 +150,7 @@ class ContextReviewer:
                 completed_at=completed,
                 latency_ms=int((completed - started).total_seconds() * 1000),
                 reviewer_backend=backend,
+                prompt_hash=_PROMPT_HASH,
             )
 
         try:
@@ -163,6 +167,7 @@ class ContextReviewer:
                 completed_at=completed,
                 latency_ms=int((completed - started).total_seconds() * 1000),
                 reviewer_backend=backend,
+                prompt_hash=_PROMPT_HASH,
             )
 
         completed = datetime.now(timezone.utc)
@@ -186,6 +191,7 @@ class ContextReviewer:
                 reviewer_backend=backend,
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
+                prompt_hash=_PROMPT_HASH,
             )
 
         rejection_type_raw = payload.get("rejection_type", "other")
@@ -206,4 +212,5 @@ class ContextReviewer:
             reviewer_backend=backend,
             tokens_in=tokens_in,
             tokens_out=tokens_out,
+            prompt_hash=_PROMPT_HASH,
         )

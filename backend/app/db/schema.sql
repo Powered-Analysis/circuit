@@ -90,7 +90,8 @@ CREATE TABLE IF NOT EXISTS submissions (
     rejection_message    TEXT,
     model_version        TEXT NOT NULL DEFAULT 'claude-opus-4-8',
     capture_source       TEXT NOT NULL DEFAULT 'web_form',
-    harness_run_id       TEXT
+    harness_run_id       TEXT,
+    app_version          TEXT  -- git SHA of the running code at submission time
 );
 
 CREATE TABLE IF NOT EXISTS submission_text (
@@ -116,7 +117,8 @@ CREATE TABLE IF NOT EXISTS context_log (
     latency_ms        INT NOT NULL,
     reviewer_backend  TEXT NOT NULL,
     tokens_in         INT,
-    tokens_out        INT
+    tokens_out        INT,
+    prompt_hash       TEXT  -- sha256(system_prompt)[:12], pins the exact prompt text used
 );
 
 -- ── Critique log (report-level) ───────────────────────────────────────────────
@@ -147,6 +149,7 @@ CREATE TABLE IF NOT EXISTS reviewer_log (
     reviewer_backend  TEXT NOT NULL,
     tokens_in         INT,
     tokens_out        INT,
+    prompt_hash       TEXT,  -- sha256(system_prompt)[:12], pins the exact prompt text used
     PRIMARY KEY (request_id, category)
 );
 
@@ -199,3 +202,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_finding_feedback
 CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_feedback
     ON user_feedback (chat_log_id)
     WHERE target_type = 'chat_message';
+
+-- ── Additive migrations (safe to re-run against an already-created database) ──
+-- app_version / prompt_hash: repo + prompt version tracking for a given run (PRD 9 addendum).
+
+ALTER TABLE submissions  ADD COLUMN IF NOT EXISTS app_version TEXT;
+ALTER TABLE context_log  ADD COLUMN IF NOT EXISTS prompt_hash TEXT;
+ALTER TABLE reviewer_log ADD COLUMN IF NOT EXISTS prompt_hash TEXT;

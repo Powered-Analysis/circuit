@@ -57,6 +57,7 @@ class ReviewerResult(BaseModel):
     reviewer_backend: str
     tokens_in: int | None = None
     tokens_out: int | None = None
+    prompt_hash: str | None = None  # sha256(system_prompt)[:12] — pins the exact prompt text used
 
 
 # ── Context reviewer ──────────────────────────────────────────────────────────
@@ -102,6 +103,7 @@ class ContextReviewerResult(BaseModel):
     reviewer_backend: str
     tokens_in: int | None = None
     tokens_out: int | None = None
+    prompt_hash: str | None = None  # sha256(system_prompt)[:12] — pins the exact prompt text used
 
     @field_validator("reasoning_summary")
     @classmethod
