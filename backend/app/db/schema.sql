@@ -178,7 +178,8 @@ CREATE TABLE IF NOT EXISTS chat_log (
     content            TEXT NOT NULL,
     cache_read_tokens  INT,
     cache_write_tokens INT,
-    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    prompt_hash        TEXT  -- sha256(_SYSTEM_PROMPT)[:12]; assistant turns only, NULL for user/starter
 );
 
 -- ── User feedback ─────────────────────────────────────────────────────────────
@@ -209,3 +210,4 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_feedback
 ALTER TABLE submissions  ADD COLUMN IF NOT EXISTS app_version TEXT;
 ALTER TABLE context_log  ADD COLUMN IF NOT EXISTS prompt_hash TEXT;
 ALTER TABLE reviewer_log ADD COLUMN IF NOT EXISTS prompt_hash TEXT;
+ALTER TABLE chat_log     ADD COLUMN IF NOT EXISTS prompt_hash TEXT;

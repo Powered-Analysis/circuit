@@ -14,6 +14,7 @@ async def write_chat_turn(
     chat_log_id: UUID | None = None,
     cache_read_tokens: int | None = None,
     cache_write_tokens: int | None = None,
+    prompt_hash: str | None = None,
 ) -> UUID:
     row_id = chat_log_id or uuid4()
     async with pool.acquire() as conn:
@@ -21,10 +22,10 @@ async def write_chat_turn(
             """
             INSERT INTO chat_log (
                 id, request_id, turn_index, role, content,
-                cache_read_tokens, cache_write_tokens
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                cache_read_tokens, cache_write_tokens, prompt_hash
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             """,
             row_id, request_id, turn_index, role, content,
-            cache_read_tokens, cache_write_tokens,
+            cache_read_tokens, cache_write_tokens, prompt_hash,
         )
     return row_id
