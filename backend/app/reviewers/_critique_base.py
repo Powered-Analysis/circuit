@@ -1,6 +1,7 @@
 """Shared base for all prose critique reviewers (PRD 5 / PRD 6)."""
 from __future__ import annotations
 
+import base64
 import json
 from datetime import datetime, timezone
 
@@ -65,6 +66,21 @@ PRECISION OVER RECALL: When in doubt, return an empty findings array. A false po
 faster than a missed finding the user never sees. Flag only when evidence is directly present in the text.\
 """
 
+# Appended (before _COMMON_STYLE_FOOTER) by the four PRD 6 computation-native reviewers only.
+# PRD 5's three prose-native reviewers ship at full confidence and do not use this footer.
+_LIMITATION_AWARE_FOOTER = """
+
+--- LIMITATION-AWARE FRAMING (v1 constraint) ---
+You do not have access to the underlying dataset — only the analysis text (and, for Data Visualization, \
+an uploaded figure when one is provided). For every finding, state what you could not verify without the \
+raw data, and tell the user what to check against it or ask their AI tool \
+(e.g., "Ask your AI tool how many records were affected and how missingness was handled"). \
+This is a confidence limitation, not a fixability judgment: never set not_fixable=true merely because \
+you personally could not verify something from text alone — that flag is about whether the user's \
+underlying analysis can be salvaged, not about what you could check. In reasoning_summary, explicitly \
+note what you could verify from the text versus what would need the raw data to confirm.\
+"""
+
 
 def _format_context(ctx: ExtractedContext) -> str:
     parts = []
@@ -93,6 +109,25 @@ def build_user_message(inp: CritiqueReviewerInput) -> str:
     )
 
 
+def build_user_content(inp: CritiqueReviewerInput, multimodal: bool) -> str | list[dict]:
+    """Text-only for most reviewers; adds an image block for the Data Visualization reviewer
+    when a figure was uploaded (PRD 6)."""
+    text = build_user_message(inp)
+    if not multimodal or not inp.figure_bytes:
+        return text
+    return [
+        {"type": "text", "text": text},
+        {
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": inp.figure_mime_type or "image/png",
+                "data": base64.standard_b64encode(inp.figure_bytes).decode("ascii"),
+            },
+        },
+    ]
+
+
 def _parse_findings(payload: dict, category: ReviewerCategory) -> list[Finding]:
     findings = []
     for item in payload.get("findings", []):
@@ -116,6 +151,7 @@ class BaseCritiqueReviewer:
     """Template base — subclasses set category and system_prompt as class attributes."""
     category: ReviewerCategory
     system_prompt: str
+    multimodal: bool = False  # True only for the Data Visualization reviewer (PRD 6)
 
     def __init__(self) -> None:
         self._client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
@@ -134,7 +170,7 @@ class BaseCritiqueReviewer:
                     "effort": "high",
                 },
                 system=self.system_prompt,
-                messages=[{"role": "user", "content": build_user_message(inp)}],
+                messages=[{"role": "user", "content": build_user_content(inp, self.multimodal)}],
             )
         except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
             completed = datetime.now(timezone.utc)

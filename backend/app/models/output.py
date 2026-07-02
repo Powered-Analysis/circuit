@@ -118,6 +118,7 @@ class CritiqueReviewerInput(BaseModel):
     pasted_text: str | None = None
     extracted_text: str | None = None  # parsed from attachments by context reviewer
     figure_bytes: bytes | None = None  # data_visualization reviewer only
+    figure_mime_type: str | None = None  # data_visualization reviewer only
     analysis_domain: str
     analysis_type: str
     extracted_context: ExtractedContext

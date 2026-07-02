@@ -198,9 +198,11 @@ async def dispatch(
 
     # ── Phase 2 — critique fan-out ────────────────────────────────────────────
     figure_bytes: bytes | None = None
+    figure_mime_type: str | None = None
     for att in inp.attachments:
         if att.attachment_type == "figure":
             figure_bytes = att.content_bytes
+            figure_mime_type = att.mime_type
             break
 
     critique_input = CritiqueReviewerInput(
@@ -208,6 +210,7 @@ async def dispatch(
         pasted_text=inp.pasted_text,
         extracted_text=context_result.extracted_text,
         figure_bytes=figure_bytes,
+        figure_mime_type=figure_mime_type,
         analysis_domain=context_result.analysis_domain or "",
         analysis_type=context_result.analysis_type or "",
         extracted_context=context_result.extracted_context or {},
