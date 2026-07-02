@@ -11,6 +11,7 @@ from app.db.connection import get_pool
 from app.db.repos.chat_log import write_chat_turn
 from app.dispatcher.session_store import SessionState
 from app.models.output import ReviewerStatus
+from app.reviewers._prompt_version import hash_prompt
 
 _SYSTEM_PROMPT = """\
 You are Circuit's chat agent. Circuit is an AI-powered analysis critique tool. \
@@ -43,6 +44,10 @@ do NOT suggest resubmitting the same input — it will not change the outcome
 - NEVER fabricate findings, severity ratings, or issues the reviewers did not identify
 - If the context does not cover something: say so directly rather than speculating\
 """
+
+# Hashes only the static prompt above, not _build_context_block's per-session content —
+# same convention as the critique reviewers' prompt_hash.
+_PROMPT_HASH = hash_prompt(_SYSTEM_PROMPT)
 
 
 def _build_context_block(state: SessionState) -> str:
@@ -189,6 +194,7 @@ async def process_message(state: SessionState, user_content: str) -> None:
         chat_log_id=chat_log_id,
         cache_read_tokens=cache_read,
         cache_write_tokens=cache_write,
+        prompt_hash=_PROMPT_HASH,
     )
 
     await state.response_queue.put(

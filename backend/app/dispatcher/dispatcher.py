@@ -42,6 +42,7 @@ from app.models.output import (
 )
 from app.reviewers import build_reviewer_registry
 from app.reviewers.context_reviewer import ContextReviewer
+from app.version import APP_VERSION
 
 
 def _sse(event: str, data: dict) -> str:
@@ -115,6 +116,7 @@ async def _run_reviewer_with_timeout(
             completed_at=completed,
             latency_ms=timeout_s * 1000,
             reviewer_backend=f"{settings.reviewer_model}-timeout",
+            prompt_hash=getattr(reviewer, "prompt_hash", None),
         )
 
     if result is not None:
@@ -133,6 +135,7 @@ async def _run_reviewer_with_timeout(
             completed_at=completed,
             latency_ms=int((datetime.now(timezone.utc) - started).total_seconds() * 1000),
             reviewer_backend=f"{settings.reviewer_model}-timeout",
+            prompt_hash=getattr(reviewer, "prompt_hash", None),
         )
 
     completed = datetime.now(timezone.utc)
@@ -151,6 +154,7 @@ async def _run_reviewer_with_timeout(
         completed_at=completed,
         latency_ms=int((completed - started).total_seconds() * 1000),
         reviewer_backend=settings.reviewer_model,
+        prompt_hash=getattr(reviewer, "prompt_hash", None),
     )
 
 
@@ -167,7 +171,7 @@ async def dispatch(
 
     # ── Gate 1 ────────────────────────────────────────────────────────────────
     ok, rejection_type, rejection_message = _gate1_validate(inp)
-    await create_submission(pool, inp, validated=ok)
+    await create_submission(pool, inp, validated=ok, app_version=APP_VERSION)
 
     if not ok:
         yield _sse("error", {"code": rejection_type, "message": rejection_message})
@@ -198,9 +202,11 @@ async def dispatch(
 
     # ── Phase 2 — critique fan-out ────────────────────────────────────────────
     figure_bytes: bytes | None = None
+    figure_mime_type: str | None = None
     for att in inp.attachments:
         if att.attachment_type == "figure":
             figure_bytes = att.content_bytes
+            figure_mime_type = att.mime_type
             break
 
     critique_input = CritiqueReviewerInput(
@@ -208,6 +214,7 @@ async def dispatch(
         pasted_text=inp.pasted_text,
         extracted_text=context_result.extracted_text,
         figure_bytes=figure_bytes,
+        figure_mime_type=figure_mime_type,
         analysis_domain=context_result.analysis_domain or "",
         analysis_type=context_result.analysis_type or "",
         extracted_context=context_result.extracted_context or {},

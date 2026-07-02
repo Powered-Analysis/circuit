@@ -8,14 +8,19 @@ import asyncpg
 from app.models.input import RawSubmissionInput
 
 
-async def create_submission(pool: asyncpg.Pool, inp: RawSubmissionInput, validated: bool) -> None:
+async def create_submission(
+    pool: asyncpg.Pool,
+    inp: RawSubmissionInput,
+    validated: bool,
+    app_version: str | None = None,
+) -> None:
     async with pool.acquire() as conn:
         await conn.execute(
             """
             INSERT INTO submissions
                 (request_id, user_id, submitted_at, submission_validated,
-                 model_version, capture_source, harness_run_id)
-            VALUES ($1, $2, NOW(), $3, 'claude-opus-4-8', $4, $5)
+                 model_version, capture_source, harness_run_id, app_version)
+            VALUES ($1, $2, NOW(), $3, 'claude-opus-4-8', $4, $5, $6)
             ON CONFLICT (request_id) DO NOTHING
             """,
             inp.request_id,
@@ -23,6 +28,7 @@ async def create_submission(pool: asyncpg.Pool, inp: RawSubmissionInput, validat
             validated,
             inp.capture_source,
             inp.harness_run_id,
+            app_version,
         )
         if inp.pasted_text:
             await conn.execute(

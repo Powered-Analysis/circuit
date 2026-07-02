@@ -57,6 +57,7 @@ class ReviewerResult(BaseModel):
     reviewer_backend: str
     tokens_in: int | None = None
     tokens_out: int | None = None
+    prompt_hash: str | None = None  # sha256(system_prompt)[:12] — pins the exact prompt text used
 
 
 # ── Context reviewer ──────────────────────────────────────────────────────────
@@ -102,6 +103,7 @@ class ContextReviewerResult(BaseModel):
     reviewer_backend: str
     tokens_in: int | None = None
     tokens_out: int | None = None
+    prompt_hash: str | None = None  # sha256(system_prompt)[:12] — pins the exact prompt text used
 
     @field_validator("reasoning_summary")
     @classmethod
@@ -118,6 +120,7 @@ class CritiqueReviewerInput(BaseModel):
     pasted_text: str | None = None
     extracted_text: str | None = None  # parsed from attachments by context reviewer
     figure_bytes: bytes | None = None  # data_visualization reviewer only
+    figure_mime_type: str | None = None  # data_visualization reviewer only
     analysis_domain: str
     analysis_type: str
     extracted_context: ExtractedContext
