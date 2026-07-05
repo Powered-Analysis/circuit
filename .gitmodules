@@ -1,0 +1,4 @@
+[submodule "refs/circuit-prds"]
+	path = refs/circuit-prds
+	url = https://github.com/Powered-Analysis/circuit-prds.git
+	branch = main

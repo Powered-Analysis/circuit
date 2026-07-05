@@ -1,6 +1,18 @@
 # circuit
 Monorepo for the Circuit app.
 
+## Getting the PRDs
+
+The `refs/circuit-prds` directory is a git submodule pointing at [`Powered-Analysis/circuit-prds`](https://github.com/Powered-Analysis/circuit-prds), the docs-only repo of PRDs and specs this app is built against. Clone with submodules, or initialize them after the fact:
+
+```bash
+git clone --recurse-submodules https://github.com/Powered-Analysis/circuit.git
+# or, on an existing clone:
+git submodule update --init --recursive
+```
+
+The submodule SHA advances automatically: a GitHub Actions workflow (`sync-prds-submodule.yml`) bumps it and commits to `main` whenever `circuit-prds/main` changes. Run `git config --local submodule.recurse true` once so `git pull` keeps the local checkout in sync too.
+
 ## Why Circuit Exists
 
 > **Powered Analysis rewires the self-concept of every leader who ever said, *"I'm not a data person."*** Circuit is the tool that makes the new self-concept hold up in daily work. Every time the user uses Circuit to review an AI-generated analysis, they are doing data work — the kind of judgment-led interrogation that *"real data people"* do. That repetition is how the identity rewire calcifies.
