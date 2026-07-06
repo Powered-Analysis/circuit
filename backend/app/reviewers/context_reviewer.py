@@ -41,6 +41,13 @@ When you ACCEPT, populate:
 - extracted_context: A JSON *string* containing any of these keys that are present:
     research_question, data_sources, hypotheses, analytic_methods, key_findings
   Example: "{\"research_question\": \"Does X cause Y?\", \"analytic_methods\": \"OLS regression\"}"
+- extracted_text: The full analysis text carried by any uploaded attachment(s) (PDF, Word, etc.),
+  transcribed faithfully into plain text so the seven downstream critique reviewers can read it
+  without re-parsing the file. Transcribe the attachment's actual analysis content — do NOT summarize,
+  condense, or editorialize; preserve the wording, numbers, and structure as closely as plain text
+  allows. If several attachments are present, concatenate them with a short header per file. Leave
+  extracted_text null/empty when there are no attachments (a text-only submission carries its content
+  in the pasted text, which the reviewers already receive separately). Do not copy the pasted text here.
 
 Keep reasoning_summary concise (2-4 sentences). Be specific about what made you accept or reject.\
 """
@@ -59,6 +66,7 @@ _OUTPUT_SCHEMA: dict = {
         "analysis_domain": {"type": "string"},
         "analysis_type": {"type": "string"},
         "extracted_context": {"type": "string"},  # JSON string; nested schema avoided (PRD 4a)
+        "extracted_text": {"type": "string"},  # one-time attachment transcription, distinct from pasted_text
         "reasoning_summary": {"type": "string"},
     },
     "required": ["decision", "reasoning_summary"],
@@ -130,7 +138,10 @@ class ContextReviewer:
         try:
             response = await self._client.messages.create(
                 model=settings.reviewer_model,
-                max_tokens=8000,
+                # 16000, not 8000: this call now also transcribes attachment text (extracted_text)
+                # into the same output budget as thinking + the other structured fields. A long
+                # report can still exceed this and get truncated — a known v1 edge, not yet handled.
+                max_tokens=16000,
                 thinking={"type": "adaptive"},
                 output_config={
                     "format": {"type": "json_schema", "schema": _OUTPUT_SCHEMA},
@@ -181,7 +192,7 @@ class ContextReviewer:
                 context_approved=True,
                 analysis_domain=payload.get("analysis_domain"),
                 analysis_type=payload.get("analysis_type"),
-                extracted_text=inp.pasted_text,
+                extracted_text=payload.get("extracted_text") or None,
                 extracted_context=_parse_extracted_context(payload.get("extracted_context")),
                 reasoning_summary=reasoning_summary,
                 status=ContextStatus.success,
