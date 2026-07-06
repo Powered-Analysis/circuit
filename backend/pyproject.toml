@@ -30,3 +30,7 @@ dev = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# uv's editable-install .pth currently ships without a trailing newline, which Python's
+# site.py silently drops — `app` doesn't land on sys.path via the editable install alone.
+# This makes pytest self-sufficient regardless of that (uv 0.11.25 / Python 3.14.6).
+pythonpath = ["."]
