@@ -98,8 +98,25 @@ def _format_context(ctx: ExtractedContext) -> str:
     return "\n".join(parts) if parts else "(none extracted)"
 
 
+def _build_analysis_text(inp: CritiqueReviewerInput) -> str:
+    """Combines pasted text and attachment-extracted text rather than picking one — a user may paste
+    supplementary notes/instructions alongside an uploaded report, and neither should be dropped."""
+    pasted = inp.pasted_text
+    extracted = inp.extracted_text
+    if pasted and extracted:
+        return (
+            f"[User-provided text]\n{pasted}\n\n"
+            f"[Attachment analysis text]\n{extracted}"
+        )
+    if extracted:
+        return extracted
+    if pasted:
+        return pasted
+    return "(no analysis text provided)"
+
+
 def build_user_message(inp: CritiqueReviewerInput) -> str:
-    analysis_text = inp.extracted_text or inp.pasted_text or "(no analysis text provided)"
+    analysis_text = _build_analysis_text(inp)
     return (
         f"--- Analysis Context ---\n"
         f"Domain: {inp.analysis_domain}\n"

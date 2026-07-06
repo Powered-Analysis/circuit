@@ -92,7 +92,7 @@ class ContextReviewerResult(BaseModel):
     rejection_message: str | None = None
     analysis_domain: str | None = None
     analysis_type: str | None = None
-    extracted_text: str | None = None  # one-time parsed text from attachments
+    extracted_text: str | None = None  # one-time attachment transcription; distinct from pasted_text, not a copy of it
     extracted_context: ExtractedContext | None = None
     reasoning_summary: str  # required, non-empty
     status: ContextStatus
@@ -118,7 +118,7 @@ class ContextReviewerResult(BaseModel):
 class CritiqueReviewerInput(BaseModel):
     request_id: UUID
     pasted_text: str | None = None
-    extracted_text: str | None = None  # parsed from attachments by context reviewer
+    extracted_text: str | None = None  # attachment transcription from the context reviewer; combined with pasted_text, not a substitute for it
     figure_bytes: bytes | None = None  # data_visualization reviewer only
     figure_mime_type: str | None = None  # data_visualization reviewer only
     analysis_domain: str
