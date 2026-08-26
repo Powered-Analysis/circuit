@@ -1,0 +1,75 @@
+name: Engineer cycle
+
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "15 11 * * *" # ~7:15am ET safety net; the merge trigger above is the primary path
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "Cycle issue number to force (skips the guard's own selection)"
+        required: false
+        type: string
+
+concurrency:
+  group: eng-cycle
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  cycle:
+    if: >
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'claude/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout circuit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Init circuit-prds submodule
+        env:
+          SUBMODULE_SYNC_TOKEN: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
+        run: |
+          git config submodule.refs/circuit-prds.url "https://x-access-token:${SUBMODULE_SYNC_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
+          git submodule update --init --recursive refs/circuit-prds
+
+      - name: Guard
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
+          FORCE_ISSUE: ${{ inputs.issue }}
+        run: scripts/team/guard-eng-cycle.sh
+
+      - name: Run engineer
+        if: steps.guard.outputs.should_run == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120
+          prompt: |
+            You are the senior engineer. Read docs/team/senior-engineer.md and
+            docs/team/operating-agreement.md in full and follow them exactly.
+            Work issue #${{ steps.guard.outputs.issue_number }} end to end: claim it,
+            branch as claude/c<NN>-<slug>, implement via the implementer subagent,
+            run the existing test suite, review via the lgtm-reviewer subagent, fix
+            blocking findings, self-review, then open the PR from the template.
+
+      - name: Alert on failure
+        if: failure()
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
+        run: |
+          scripts/team/slack-post.sh "eng-cycle failed on issue #${{ steps.guard.outputs.issue_number }} — see ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

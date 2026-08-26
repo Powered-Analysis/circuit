@@ -1,0 +1,79 @@
+name: Adversarial tests (SDET)
+
+on:
+  schedule:
+    - cron: "30 3 * * *" # ~11:30pm ET, after the day's merge
+  workflow_dispatch: {}
+
+concurrency:
+  group: adv-tests
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  test-cycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout circuit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Init circuit-prds submodule
+        env:
+          SUBMODULE_SYNC_TOKEN: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
+        run: |
+          git config submodule.refs/circuit-prds.url "https://x-access-token:${SUBMODULE_SYNC_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
+          git submodule update --init --recursive refs/circuit-prds
+
+      - name: Guard
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh pr list --repo "${{ github.repository }}" --head-pattern 'advtest/*' --state open --json number -q '. | length' | grep -qv '^0$'; then
+            echo "An advtest/* PR is already open — nothing to do."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          LAST_RUN=$(gh api repos/${{ github.repository }}/actions/workflows/adv-tests.yml/runs --jq '[.workflow_runs[] | select(.conclusion=="success")][0].created_at // "1970-01-01T00:00:00Z"')
+          MERGED_SINCE=$(gh pr list --repo "${{ github.repository }}" --state merged --search "merged:>=$LAST_RUN" --json number -q '. | length')
+          if [ "$MERGED_SINCE" = "0" ]; then
+            echo "No feature PRs merged since last successful run — nothing to do."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run SDET
+        if: steps.guard.outputs.should_run == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 60
+          prompt: |
+            You are the adversarial test engineer. Read docs/team/sdet.md in full
+            and follow it exactly — including its independence rules about what
+            you may and may not read. For every feature PR merged into main since
+            your last successful run, derive expected behavior from its governing
+            PRD section and issue acceptance criteria, then write falsifying tests
+            into backend/tests/. Run the suite. If anything you write fails
+            against current main, that is a spec-vs-code finding — keep the test
+            failing and document the discrepancy, never weaken it. Open one PR
+            from branch advtest/<date> labeled tests, capped at something
+            reviewable in 15 minutes; put any overflow onto the test-debt backlog
+            issue instead of cramming it in.
+
+      - name: Alert on failure
+        if: failure()
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
+        run: scripts/team/slack-post.sh "adv-tests failed — see ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
