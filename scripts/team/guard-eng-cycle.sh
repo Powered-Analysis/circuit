@@ -48,9 +48,13 @@ fi
 
 # Candidates: open issues in the launch milestone labeled 'cycle', excluding
 # 'blocked' and 'needs-nicky'. Prefer one already 'in-progress' (crash
-# recovery), else the lowest-numbered remaining C## in the title.
+# recovery, and exempt from the dependency check below - if it was eligible
+# enough to start, it's eligible enough to finish). Otherwise prefer one
+# labeled 'priority-now' (the PM's lever to queue-jump a newly-filed issue
+# ahead of the pre-seeded backlog), else the lowest-numbered remaining
+# dependency-satisfied issue.
 candidates=$(gh issue list --repo "$REPO" --milestone "$MILESTONE" --label cycle \
-  --state open --json number,title,labels --limit 200 \
+  --state open --json number,title,body,labels --limit 200 \
   --jq '[.[] | select((.labels | map(.name) | any(. == "blocked" or . == "needs-nicky")) | not)]')
 
 in_progress=$(echo "$candidates" | jq '[.[] | select(.labels | map(.name) | any(. == "in-progress"))] | sort_by(.number) | first')
@@ -58,7 +62,33 @@ in_progress=$(echo "$candidates" | jq '[.[] | select(.labels | map(.name) | any(
 if [ "$in_progress" != "null" ]; then
   chosen="$in_progress"
 else
-  chosen=$(echo "$candidates" | jq 'sort_by(.number) | first')
+  # Dependency check: an issue naming "Depends on: #N[, #M...]" in its body
+  # is only eligible once every referenced issue is closed. Checked here
+  # rather than relying solely on manual 'blocked' labeling, since the PM's
+  # daily grooming pass can lag behind a same-day merge or dispatch.
+  ready="[]"
+  for row in $(echo "$candidates" | jq -c '.[]'); do
+    body=$(echo "$row" | jq -r '.body // ""')
+    deps=$(echo "$body" | grep -oE 'Depends on:[^.\n]*' | grep -oE '#[0-9]+' | tr -d '#' || true)
+    unmet=false
+    for dep in $deps; do
+      dep_state=$(gh issue view "$dep" --repo "$REPO" --json state --jq '.state' 2>/dev/null || echo "OPEN")
+      if [ "$dep_state" != "CLOSED" ]; then
+        unmet=true
+        break
+      fi
+    done
+    if [ "$unmet" = "false" ]; then
+      ready=$(echo "$ready" | jq --argjson r "$row" '. + [$r]')
+    fi
+  done
+
+  priority_now=$(echo "$ready" | jq '[.[] | select(.labels | map(.name) | any(. == "priority-now"))] | sort_by(.number) | first')
+  if [ "$priority_now" != "null" ]; then
+    chosen="$priority_now"
+  else
+    chosen=$(echo "$ready" | jq 'sort_by(.number) | first')
+  fi
 fi
 
 if [ "$chosen" = "null" ] || [ -z "$chosen" ]; then

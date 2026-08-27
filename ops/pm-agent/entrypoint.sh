@@ -61,15 +61,22 @@ sqlite3 -json "$DB" "SELECT * FROM prd_traceability ORDER BY checked_at DESC;" >
 cp /app/bin/state.sql "${OUT_DIR}/ledger-schema.sql"
 
 # --- 5. Run the PM agent (scrubbed env - only auth + repo paths visible) --
+# GH_TOKEN inside Claude's own env is PM_GROOMING_TOKEN, NOT the broad
+# SUBMODULE_SYNC_TOKEN used above for repo clones/fetch and below for the
+# PRD-PR push - a separate, narrowly-scoped fine-grained PAT (circuit repo
+# only: Issues read/write, Pull requests read) provisioned specifically for
+# the PM's live `gh` grooming calls, since Claude's process here reads
+# untrusted external content (PR diffs, Slack replies) and shouldn't hold
+# push-scoped credentials to either repo. See docs/team/ops.md.
 PRD_REPO_PATH="${REPOS_DIR}/circuit-prds" \
 OUT_DIR="$OUT_DIR" \
-GH_TOKEN="$GH_TOKEN" \
+PM_GROOMING_TOKEN="${PM_GROOMING_TOKEN:?PM_GROOMING_TOKEN not set}" \
 GH_REPO="$GH_REPO" \
 CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:?CLAUDE_CODE_OAUTH_TOKEN not set}" \
   env -i \
     PATH="$PATH" HOME="$HOME" \
     CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" \
-    GH_TOKEN="$GH_TOKEN" GH_REPO="$GH_REPO" \
+    GH_TOKEN="$PM_GROOMING_TOKEN" GH_REPO="$GH_REPO" \
     OUT_DIR="$OUT_DIR" PRD_REPO_PATH="$PRD_REPO_PATH" \
     claude -p --model claude-fable-5 --effort high \
     --disallowedTools "Bash(curl *)" \

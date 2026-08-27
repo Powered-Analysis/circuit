@@ -77,6 +77,7 @@ Docs in this repo describe the present, not a decision history. When an agent ed
 | `proposal` | A hire or scope change proposed via the daily briefing, pending Nicky's `approve`. |
 | `post-launch` | Real, scoped work explicitly deferred past Sept 16. |
 | `tests` | A test-only PR from the SDET. |
+| `priority-now` | Applied by the PM to force `guard-eng-cycle.sh` to pick this issue next, ahead of its default lowest-unblocked-number order. Removed once the issue is claimed (`in-progress`) or no longer urgent. |
 
 Labels are kept truthful in real time — the PM is responsible for removing `in-progress` in the same beat it goes stale, and for not letting `blocked` linger once the blocker clears.
 

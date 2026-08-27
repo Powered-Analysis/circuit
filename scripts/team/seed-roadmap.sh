@@ -34,6 +34,7 @@ declare -A LABELS=(
   [proposal]="0e8a16:A hire or scope change proposed via the daily briefing"
   [post-launch]="c5def5:Scoped work explicitly deferred past Sept 16"
   [tests]="bfd4f2:A test-only PR from the SDET"
+  [priority-now]="e99695:Applied by the PM to force the guard to pick this issue next, ahead of the default lowest-unblocked-number order"
 )
 for name in "${!LABELS[@]}"; do
   color="${LABELS[$name]%%:*}"
