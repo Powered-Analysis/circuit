@@ -23,11 +23,17 @@ if [ "$open_count" -gt 0 ]; then
 fi
 
 # --- PM dead-man's-switch: alert if today's briefing hasn't posted -----
+# Filters on OUR bot's own Slack identity (resolved live via auth.test), not
+# "any bot" - the team's Slack app is a single shared identity across GHA
+# alerts and the PM today, but this keeps the check correct if another bot
+# or app is ever invited into the channel.
 if [ -n "${SLACK_BOT_TOKEN:-}" ] && [ -n "${SLACK_CHANNEL_ID:-}" ]; then
   today_start_epoch=$(date -u -d 'today 00:00:00' +%s 2>/dev/null || date -u -v0H -v0M -v0S +%s)
+  our_bot_id=$(curl -sS -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" \
+    "https://slack.com/api/auth.test" | jq -r '.bot_id // empty')
   today_msgs=$(curl -sS -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" \
     "https://slack.com/api/conversations.history?channel=${SLACK_CHANNEL_ID}&oldest=${today_start_epoch}" \
-    | jq '[.messages[]? | select(.bot_id != null)] | length')
+    | jq --arg bot_id "$our_bot_id" '[.messages[]? | select($bot_id != "" and .bot_id == $bot_id)] | length')
   if [ "${today_msgs:-0}" = "0" ]; then
     scripts/team/slack-post.sh ":rotating_light: No PM briefing has posted today - the circuit-pm Fly machine may not have woken up. Check fly logs -a circuit-pm." || true
   fi
