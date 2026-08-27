@@ -56,3 +56,25 @@ CREATE TABLE IF NOT EXISTS proposals (
   proposed_date TEXT NOT NULL,
   resolved_date TEXT
 );
+
+-- The 9 AI-drafted, unreviewed reviewer/chat prompts (product-manager.md
+-- § Prompt-review scheduling). Seeded once via INSERT OR IGNORE so a fixed
+-- rotation survives across the PM's cold-start runs instead of relying on
+-- it re-deriving progress from free-text briefing history.
+CREATE TABLE IF NOT EXISTS prompt_reviews (
+  file_path      TEXT PRIMARY KEY,
+  status         TEXT NOT NULL DEFAULT 'not_scheduled' CHECK (status IN ('not_scheduled','scheduled','landed')),
+  scheduled_date TEXT,
+  landed_pr_url  TEXT
+);
+
+INSERT OR IGNORE INTO prompt_reviews (file_path) VALUES
+  ('backend/app/reviewers/context_reviewer.py'),
+  ('backend/app/reviewers/measurement.py'),
+  ('backend/app/reviewers/selection_bias.py'),
+  ('backend/app/reviewers/correlation_causation.py'),
+  ('backend/app/reviewers/small_sample.py'),
+  ('backend/app/reviewers/missing_data.py'),
+  ('backend/app/reviewers/outliers.py'),
+  ('backend/app/reviewers/data_visualization.py'),
+  ('backend/app/chat/agent.py');

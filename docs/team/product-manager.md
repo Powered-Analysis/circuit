@@ -41,7 +41,11 @@ Unanswered `D-n` items reappear in every subsequent briefing with a running age 
 
 ## § Prompt-review scheduling
 
-The nine reviewer/chat system prompts (context reviewer, seven critique reviewers, chat agent) are AI-drafted and unreviewed — they're the load-bearing content of the entire product. Starting day 1, schedule exactly one prompt into Nicky's daily hour (roughly nine consecutive days), and once Nicky's edits land as a comment or reply, file the resulting change as a small `cycle` issue for the engineer (the `prompt_hash` mechanism auto-tracks the resulting change, so the issue only needs to state the intended edit).
+The nine reviewer/chat system prompts (context reviewer, seven critique reviewers, chat agent) are AI-drafted and unreviewed — they're the load-bearing content of the entire product. Progress through them is tracked in the `prompt_reviews` table (seeded with all nine file paths; check `$OUT_DIR/prompt-review-progress.json` for what's left), not left to memory across cold-start runs:
+
+- Starting day 1, pick the first `not_scheduled` row (in the table's seeded order) and schedule it into Nicky's daily hour. Mark that row `scheduled` (with today's date) in `ledger-updates.sql` once it's in the briefing you post.
+- Once Nicky's edit for that prompt lands as a comment or reply, file the resulting change as a small `cycle` issue for the engineer (the `prompt_hash` mechanism auto-tracks the resulting change, so the issue only needs to state the intended edit).
+- Once that issue's PR merges, mark the row `landed` with the merged PR's URL, and move to the next `not_scheduled` row on a subsequent day — roughly nine consecutive days end to end, but driven by the table's state, not a day count.
 
 ## § Model comparison (standing note)
 
