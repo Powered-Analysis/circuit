@@ -80,7 +80,9 @@ CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:?CLAUDE_CODE_OAUTH_TOKEN not 
 # root-owned since everything up to here ran as root. Chown, then
 # re-authorize root's own git identity on that path for step 6's push,
 # since git refuses to operate on a directory it doesn't own without it.
-chown -R pmuser:pmuser "$OUT_DIR" "$PRD_REPO_PATH"
+# chown the mktemp parent, not just $OUT_DIR itself - traversal needs +x on
+# every path component, and mktemp -d creates that parent 0700 root:root.
+chown -R pmuser:pmuser "$(dirname "$OUT_DIR")" "$PRD_REPO_PATH"
 # System-wide (not --global, which is root-only) so pmuser's read-only gh/git
 # calls from inside the still-root-owned circuit clone aren't blocked by the
 # same dubious-ownership check, on top of root's own need for it in step 6.
