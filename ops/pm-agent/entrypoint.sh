@@ -112,8 +112,12 @@ runuser -u pmuser -- \
  \$OUT_DIR/ledger-schema.sql has the exact table/column definitions to \
  target when you write ledger-updates.sql below - read it before writing \
  any SQL. Do the conformance review, groom \
- the issue queue via gh, and stage any PRD edit in \$PRD_REPO_PATH (commit \
- locally, do not push). Then write exactly three files to \$OUT_DIR: \
+ the issue queue via gh, and stage any PRD edit by editing files directly \
+ in \$PRD_REPO_PATH - do NOT run git commands there yourself (no checkout, \
+ add, commit, or push); leave it as uncommitted changes in the working \
+ tree. A separate privileged step creates the branch, commits, and opens \
+ the PR from whatever it finds uncommitted there. Then write exactly \
+ three files to \$OUT_DIR: \
  briefing-blocks.json (a Slack Block Kit array per the briefing spec), \
  ledger-updates.sql (SQL statements to apply against the \
  decisions/pace/proposals/prd_traceability/prompt_reviews tables reflecting \
