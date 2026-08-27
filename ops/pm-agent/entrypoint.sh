@@ -80,6 +80,7 @@ CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:?CLAUDE_CODE_OAUTH_TOKEN not 
     OUT_DIR="$OUT_DIR" PRD_REPO_PATH="$PRD_REPO_PATH" \
     claude -p --model claude-fable-5 --effort high \
     --disallowedTools "Bash(curl *)" \
+    --permission-mode bypassPermissions \
     "You are the product manager. Read docs/team/product-manager.md and \
  docs/team/operating-agreement.md in full and follow them exactly. Context \
  for this run is in \$OUT_DIR/gh-context.json, \$OUT_DIR/slack-replies.json, \
