@@ -14,6 +14,14 @@ export OUT_DIR
 export GH_REPO="Powered-Analysis/circuit"
 export GH_TOKEN="${SUBMODULE_SYNC_TOKEN:?SUBMODULE_SYNC_TOKEN not set}"
 
+# System-wide (not --global, which is root-only) so both root's routine git
+# ops below and pmuser's later ones aren't blocked by git's dubious-ownership
+# check - /data is a PERSISTENT volume, so a prior run's chown to pmuser (see
+# step 5) can leave these root-owned-by-default paths owned by pmuser when
+# THIS run's root-run step 1 tries to touch them first.
+git config --system --add safe.directory "${REPOS_DIR}/circuit"
+git config --system --add safe.directory "$PRD_REPO_PATH"
+
 SLACK_POST="${REPOS_DIR}/circuit/scripts/team/slack-post.sh"
 
 fallback_posted=0
@@ -83,11 +91,6 @@ CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:?CLAUDE_CODE_OAUTH_TOKEN not 
 # chown the mktemp parent, not just $OUT_DIR itself - traversal needs +x on
 # every path component, and mktemp -d creates that parent 0700 root:root.
 chown -R pmuser:pmuser "$(dirname "$OUT_DIR")" "$PRD_REPO_PATH"
-# System-wide (not --global, which is root-only) so pmuser's read-only gh/git
-# calls from inside the still-root-owned circuit clone aren't blocked by the
-# same dubious-ownership check, on top of root's own need for it in step 6.
-git config --system --add safe.directory "${REPOS_DIR}/circuit"
-git config --system --add safe.directory "$PRD_REPO_PATH"
 runuser -u pmuser -- \
   env -i \
     PATH="$PATH" HOME="/home/pmuser" \
@@ -117,6 +120,11 @@ runuser -u pmuser -- \
  what you found and decided this run), and, only if you staged a PRD edit, prd-pr.json \
  with {title, body}. Do not push or post anything yourself - a separate \
  privileged step handles that."
+
+# Restore root ownership on the persistent volume so next run's step 1
+# (which runs as root, before this script chowns anything again) isn't
+# the one hitting the dubious-ownership check this time.
+chown -R root:root "$PRD_REPO_PATH"
 
 # --- 6. Post-process (privileged: this is what actually touches Slack/git)
 if [ -f "${OUT_DIR}/ledger-updates.sql" ]; then
