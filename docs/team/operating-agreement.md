@@ -65,6 +65,12 @@ Before an agent implements something that contradicts a position already written
 
 Docs in this repo describe the present, not a decision history. When an agent edits a PRD, a charter, or this operating agreement, it rewrites the affected section in place — no `[Resolved]` markers, no "as of 2026-09-02 we now..." annotations, no preserved record of the prior formulation inline. The git log is the only archive. This applies to every doc listed in the file inventory, not just PRDs.
 
+### Workflow files are Nicky-applied
+
+The Claude GitHub App's installation token deliberately excludes `workflows` write access on its push, regardless of what the app's installation grant allows — `anthropics/claude-code-action` never requests that scope for the credential it pushes with, by design. GitHub enforces this at the push level: a branch push touching *any* file under `.github/workflows/` is rejected outright, even when the rest of the diff is unrelated. So **a cycle whose deliverable includes a change under `.github/workflows/` cannot be pushed by the engineer, full stop** — this isn't a sandbox artifact or a permissions bug to route around, it's a deliberate boundary against letting an LLM-driven agent freely rewrite its own CI/CD pipeline.
+
+When this happens: the engineer implements and verifies everything as normal (including running the existing suite and an lgtm-reviewer pass), then posts the full diff — workflow file included — as a comment on the issue, labels it `needs-nicky`, and moves to the next unblocked issue rather than looping on the push. Nicky applies the flagged content directly (a small manual commit, not a full review cycle, since the diff was already lgtm-reviewed) and closes the issue once it lands.
+
 ## Labels
 
 | Label | Meaning |

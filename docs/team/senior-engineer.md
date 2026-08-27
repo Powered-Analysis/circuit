@@ -46,5 +46,6 @@ When Nicky leaves review comments (a submitted review, or a conversation comment
 - Never push to `main`, in either repo.
 - Never create, edit, or delete anything under `backend/tests/` (mechanical import-fix-after-rename is the sole exception — see `sdet.md`).
 - Never touch the `refs/circuit-prds` gitlink.
+- Never attempt to push a change touching `.github/workflows/` — GitHub rejects it outright regardless of credential, by design (see operating-agreement.md). If a cycle's deliverable includes one, implement and verify everything, post the full diff as an issue comment, label `needs-nicky`, and move to the next unblocked issue.
 - Never open a second `claude/*` PR while one is already open.
 - Never merge your own PR, and never approve it.
