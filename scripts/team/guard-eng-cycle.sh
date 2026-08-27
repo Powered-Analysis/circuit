@@ -66,8 +66,15 @@ else
   # is only eligible once every referenced issue is closed. Checked here
   # rather than relying solely on manual 'blocked' labeling, since the PM's
   # daily grooming pass can lag behind a same-day merge or dispatch.
+  # NUL/newline-safe iteration: `for row in $(jq -c '.[]')` word-splits on
+  # every space inside the JSON (titles and bodies are full of them),
+  # shredding each object into invalid fragments. `while read` over a
+  # process substitution reads one compact-JSON line per object intact,
+  # and (unlike a trailing pipe into `while read`) keeps `ready`'s updates
+  # in this shell instead of a subshell that discards them on loop exit.
   ready="[]"
-  for row in $(echo "$candidates" | jq -c '.[]'); do
+  while IFS= read -r row; do
+    [ -z "$row" ] && continue
     body=$(echo "$row" | jq -r '.body // ""')
     deps=$(echo "$body" | grep -oE 'Depends on:[^.\n]*' | grep -oE '#[0-9]+' | tr -d '#' || true)
     unmet=false
@@ -81,7 +88,7 @@ else
     if [ "$unmet" = "false" ]; then
       ready=$(echo "$ready" | jq --argjson r "$row" '. + [$r]')
     fi
-  done
+  done < <(echo "$candidates" | jq -c '.[]')
 
   priority_now=$(echo "$ready" | jq '[.[] | select(.labels | map(.name) | any(. == "priority-now"))] | sort_by(.number) | first')
   if [ "$priority_now" != "null" ]; then
