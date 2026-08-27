@@ -48,7 +48,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
-          SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
           FORCE_ISSUE: ${{ inputs.issue }}
         run: scripts/team/guard-eng-cycle.sh
 
@@ -70,6 +70,6 @@ jobs:
         if: failure()
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
-          SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
         run: |
           scripts/team/slack-post.sh "eng-cycle failed on issue #${{ steps.guard.outputs.issue_number }} — see ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

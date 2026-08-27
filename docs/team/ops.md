@@ -8,7 +8,7 @@ Operational reference for running the three-agent team: secrets, recovery steps,
 |---|---|---|---|
 | `CLAUDE_CODE_OAUTH_TOKEN` | GitHub Actions secret (`circuit` repo) + Fly secret (`circuit-pm` app) | Every Claude invocation (engineer, SDET, PM) — authenticates against Nicky's subscription plan credits, not API billing | Claude's own env on Fly (env is scrubbed before `claude -p` runs); never printed by any script |
 | `SLACK_BOT_TOKEN` | GHA secret + Fly secret | `scripts/team/slack-post.sh`, `ops/pm-agent/bin/slack-fetch-replies.sh` | Claude's env anywhere — only the privileged wrapper scripts read it |
-| `SLACK_CHANNEL_ID` | GHA variable (not secret — not sensitive) + Fly env | Same scripts as above | — |
+| `SLACK_CHANNEL_ID` | GHA secret (not sensitive, but stored as a secret for consistency with the other Slack values) + Fly env | Same scripts as above | — |
 | `SUBMODULE_SYNC_TOKEN` | GHA secret (already exists) | `sync-prds-submodule.yml`; submodule fetch step in `eng-cycle.yml`/`eng-revise.yml`/`adv-tests.yml`; the PM's git credential on Fly for pushing PR branches to `circuit-prds` | Claude's env — only used in checkout/push steps outside the agent's own process |
 | `ANTHROPIC_API_KEY` | Not set by default | Documented **fallback only** — see § Fallback below | — |
 
