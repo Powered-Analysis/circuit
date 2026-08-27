@@ -57,7 +57,7 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          claude_args: --model claude-sonnet-5 --effort high --max-turns 60
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)"
           prompt: |
             You are the adversarial test engineer. Read docs/team/sdet.md in full
             and follow it exactly — including its independence rules about what

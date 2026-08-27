@@ -57,6 +57,8 @@ SLACK_BOT_TOKEN="${SLACK_BOT_TOKEN:?SLACK_BOT_TOKEN not set}" \
 sqlite3 -json "$DB" "SELECT * FROM decisions WHERE status != 'answered';" > "${OUT_DIR}/open-decisions.json"
 sqlite3 -json "$DB" "SELECT * FROM pace ORDER BY date DESC LIMIT 5;" > "${OUT_DIR}/recent-pace.json"
 sqlite3 -json "$DB" "SELECT * FROM proposals WHERE status = 'proposed';" > "${OUT_DIR}/open-proposals.json"
+sqlite3 -json "$DB" "SELECT * FROM prd_traceability ORDER BY checked_at DESC;" > "${OUT_DIR}/prd-traceability.json"
+cp /app/bin/state.sql "${OUT_DIR}/ledger-schema.sql"
 
 # --- 5. Run the PM agent (scrubbed env - only auth + repo paths visible) --
 PRD_REPO_PATH="${REPOS_DIR}/circuit-prds" \
@@ -70,18 +72,24 @@ CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:?CLAUDE_CODE_OAUTH_TOKEN not 
     GH_TOKEN="$GH_TOKEN" GH_REPO="$GH_REPO" \
     OUT_DIR="$OUT_DIR" PRD_REPO_PATH="$PRD_REPO_PATH" \
     claude -p --model claude-fable-5 --effort high \
+    --disallowedTools "Bash(curl *)" \
     "You are the product manager. Read docs/team/product-manager.md and \
  docs/team/operating-agreement.md in full and follow them exactly. Context \
  for this run is in \$OUT_DIR/gh-context.json, \$OUT_DIR/slack-replies.json, \
- \$OUT_DIR/open-decisions.json, \$OUT_DIR/recent-pace.json, and \
- \$OUT_DIR/open-proposals.json. Do the conformance review, groom the issue \
- queue via gh, and stage any PRD edit in \$PRD_REPO_PATH (commit locally, do \
- not push). Then write exactly three files to \$OUT_DIR: briefing-blocks.json \
- (a Slack Block Kit array per the briefing spec), ledger-updates.sql (SQL \
- statements to apply against the decisions/pace/proposals/prd_traceability \
- tables reflecting what you found and decided this run), and, only if you \
- staged a PRD edit, prd-pr.json with {title, body}. Do not push or post \
- anything yourself - a separate privileged step handles that."
+ \$OUT_DIR/open-decisions.json, \$OUT_DIR/recent-pace.json, \
+ \$OUT_DIR/open-proposals.json, and \$OUT_DIR/prd-traceability.json \
+ (previously recorded conformance results - check here before re-deriving a \
+ PRD section's status from scratch). \$OUT_DIR/ledger-schema.sql has the \
+ exact table/column definitions to target when you write ledger-updates.sql \
+ below - read it before writing any SQL. Do the conformance review, groom \
+ the issue queue via gh, and stage any PRD edit in \$PRD_REPO_PATH (commit \
+ locally, do not push). Then write exactly three files to \$OUT_DIR: \
+ briefing-blocks.json (a Slack Block Kit array per the briefing spec), \
+ ledger-updates.sql (SQL statements to apply against the \
+ decisions/pace/proposals/prd_traceability tables reflecting what you found \
+ and decided this run), and, only if you staged a PRD edit, prd-pr.json \
+ with {title, body}. Do not push or post anything yourself - a separate \
+ privileged step handles that."
 
 # --- 6. Post-process (privileged: this is what actually touches Slack/git)
 if [ -f "${OUT_DIR}/ledger-updates.sql" ]; then

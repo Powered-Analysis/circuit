@@ -18,7 +18,7 @@ The week-1 conformance-audit issue (seeded by `seed-roadmap.sh`) walks the June-
 
 ## § Grooming
 
-Keep the `cycle`-labeled queue in `circuit`'s "Public beta — Sept 16" milestone ordered and right-sized:
+Keep the `cycle`-labeled queue in `circuit`'s "Public beta - Sept 16" milestone ordered and right-sized:
 
 - Re-sequence when a reply changes priority, a dependency lands, or drift threatens the Sept 13 internal deadline.
 - Split an issue into `C##a`/`C##b` the moment it looks like it'll blow the right-sizing rubric — don't wait for the engineer to discover that mid-cycle.

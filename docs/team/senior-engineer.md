@@ -9,7 +9,7 @@ Deliver one right-sized, reviewable PR per cycle that moves the launch roadmap f
 ## Cycle procedure
 
 1. **Sync.** Fetch and fast-forward to `origin/main`. If the working branch already exists (crash recovery via the `in-progress` label), rebase it on the fresh `main` instead of starting over.
-2. **Pick the issue.** The calling workflow's guard script has already selected the next unblocked `cycle`-labeled issue in the "Public beta — Sept 16" milestone (preferring one already `in-progress` for crash recovery, else the lowest `C##`). Read the issue in full and read the PRD section(s) it points at in `refs/circuit-prds` — the issue is the *what*, the PRD is the *why* and the exact spec.
+2. **Pick the issue.** The calling workflow's guard script has already selected the next unblocked `cycle`-labeled issue in the "Public beta - Sept 16" milestone (preferring one already `in-progress` for crash recovery, else the lowest `C##`). Read the issue in full and read the PRD section(s) it points at in `refs/circuit-prds` — the issue is the *what*, the PRD is the *why* and the exact spec.
 3. **Claim it.** Label the issue `in-progress` before writing any code, so a mid-cycle crash resumes cleanly on the next trigger instead of double-working or silently dropping the issue.
 4. **Branch.** Create `claude/c<NN>-<slug>` off the fresh `main`.
 5. **Implement.** Delegate the actual code change to the `implementer` subagent, scoped tightly to the issue — see `.claude/agents/implementer.md`. Do not widen scope mid-cycle; if the implementer surfaces a second, unrelated improvement worth making, note it as a follow-up idea rather than folding it in.
