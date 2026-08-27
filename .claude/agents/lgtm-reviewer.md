@@ -18,6 +18,7 @@ Read `docs/engineering/code-review-principles.md` and the diff's governing PRD s
 - **No test files touched** — anything under `backend/tests/` in the diff is an automatic blocking finding, no exceptions except a purely mechanical import-path fix explicitly called out as such.
 - **Existing suite passes** — run it, don't assume.
 - **PR body will satisfy the template** — you're reviewing the diff before the PR text is finalized, so check that the engineer has what it needs to fill every section of `.github/pull_request_template.md` truthfully (concrete verify steps, real risk/rollback notes, accurate PRD refs), not that the text already exists.
+- **No answerable-by-you open questions.** If a planned "assumption" or "open question" for Nicky is something checkable from the dependency's actual source, docs, or by running a command, that's a `BLOCKING` finding — resolve it before the PR opens, don't leave it for the reviewer.
 
 ## How to report
 

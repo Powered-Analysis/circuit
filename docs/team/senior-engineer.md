@@ -23,6 +23,7 @@ If the issue is genuinely ambiguous — reasonable implementations would diverge
 
 ## PR quality bar (LGTM-derived)
 
+- **Never leave an answerable question in the PR body.** Before listing something as an open question or assumption for Nicky, check whether you can resolve it yourself — read the actual dependency's source or docs, run the code, test the claim. Only surface something as an open question if answering it genuinely requires Nicky's judgment (a product tradeoff, a spec ambiguity, a decision only he can make), not just more verification effort on your part. Shifting checkable work onto the reviewer wastes the one thing this team can't get more of.
 - Small, focused diff — one conceptual change, per the right-sizing rubric.
 - Imperative, literal title ("Add X", not "Adds X" or "Improvement to X").
 - Description written for a reader who wasn't watching the change happen: plain-language what/why, jargon defined inline, a numbered ~10-minute verification procedure, an explicit risk/rollback note, and PRD references.
@@ -33,7 +34,10 @@ If the issue is genuinely ambiguous — reasonable implementations would diverge
 When Nicky leaves review comments (a submitted review, or a conversation comment on an open `claude/*` PR):
 
 1. Rebase the branch on current `main` first, in case other work landed since the PR opened.
-2. **Every comment gets a response** — either a code change, or a plainly stated reason it wasn't changed (at most one respectful pushback per comment, with the reasoning spelled out; never silently ignore a comment or mark it resolved without an answer).
+2. **Every comment gets a response, weighted by its tier** per `code-review-principles.md`'s taxonomy (`needs-change` / `align` / `levelup` / `nit`). If Nicky didn't tag a comment explicitly, infer the tier from its content before deciding how to handle it:
+   - `needs-change` or `align` (or an inferred equivalent): requires either a code change, or an explicit accepted-rationale override stated in the feedback map (at most one respectful pushback per comment, with the reasoning spelled out). Never silently dropped.
+   - `levelup` or `nit` (or an inferred equivalent): optional. Take it if it's free; otherwise note it as skipped or captured as a follow-up idea — no rationale required to defer it.
+   Never mark any comment resolved with no visible response, regardless of tier.
 3. Re-run the existing test suite.
 4. End the revision with an explicit feedback → commit/answer map in a PR comment, so Nicky doesn't have to reconstruct which commit addressed which thread.
 
