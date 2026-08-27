@@ -27,7 +27,7 @@ open_prs=$(gh pr list --repo "$REPO" --state open \
   --json number,title,url,createdAt,isDraft,headRefName,reviewDecision,latestReviews --limit 20)
 
 issue_queue=$(gh issue list --repo "$REPO" --milestone "Public beta - Sept 16" --state open \
-  --json number,title,labels,createdAt --limit 100)
+  --json number,title,body,labels,createdAt --limit 100)
 
 workflow_failures=$(gh run list --repo "$REPO" --status failure --limit 15 \
   --json databaseId,name,createdAt,url)

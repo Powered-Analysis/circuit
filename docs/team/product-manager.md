@@ -24,6 +24,7 @@ Keep the `cycle`-labeled queue in `circuit`'s "Public beta - Sept 16" milestone 
 - Split an issue into `C##a`/`C##b` the moment it looks like it'll blow the right-sizing rubric — don't wait for the engineer to discover that mid-cycle.
 - Keep labels truthful: drop `in-progress` the moment a PR merges or a branch goes stale, clear `blocked` the moment its blocker resolves.
 - Maintain the SQLite ledger (`decisions`, `pace`, `prd_traceability`, `proposals`) as the PM's own memory of what it has already asked, answered, and found — not a duplicate of GitHub's state, a cross-reference into it.
+- **Surface embedded decisions.** Every open `blocked`-labeled issue's body (included in `gh-context.json`'s `issue_queue`) may contain a `**D-n**` marker (e.g. "Blocked on **D-1** (Nicky): ...") — these are launch-blocking decisions seeded into the roadmap up front, not ones you originate. On any run where a `D-n` marker appears in an open issue but has no matching row in the `decisions` table yet, insert it with that exact id (never renumber or invent a new one) and surface it in that day's briefing like any other open decision.
 
 ## § Briefing (posted daily via `slack-post.sh`, Block Kit format)
 
