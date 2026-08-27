@@ -73,8 +73,22 @@ cp /app/bin/state.sql "${OUT_DIR}/ledger-schema.sql"
 PM_GROOMING_TOKEN="${PM_GROOMING_TOKEN:?PM_GROOMING_TOKEN not set}" \
 GH_REPO="$GH_REPO" \
 CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:?CLAUDE_CODE_OAUTH_TOKEN not set}" \
+  true
+# bypassPermissions refuses to run as root, so this specific invocation
+# drops to pmuser - it needs write access to its own output dir and
+# (in case it stages a PRD edit) the circuit-prds clone, both currently
+# root-owned since everything up to here ran as root. Chown, then
+# re-authorize root's own git identity on that path for step 6's push,
+# since git refuses to operate on a directory it doesn't own without it.
+chown -R pmuser:pmuser "$OUT_DIR" "$PRD_REPO_PATH"
+# System-wide (not --global, which is root-only) so pmuser's read-only gh/git
+# calls from inside the still-root-owned circuit clone aren't blocked by the
+# same dubious-ownership check, on top of root's own need for it in step 6.
+git config --system --add safe.directory "${REPOS_DIR}/circuit"
+git config --system --add safe.directory "$PRD_REPO_PATH"
+runuser -u pmuser -- \
   env -i \
-    PATH="$PATH" HOME="$HOME" \
+    PATH="$PATH" HOME="/home/pmuser" \
     CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" \
     GH_TOKEN="$PM_GROOMING_TOKEN" GH_REPO="$GH_REPO" \
     OUT_DIR="$OUT_DIR" PRD_REPO_PATH="$PRD_REPO_PATH" \

@@ -3,7 +3,7 @@
 FROM node:22-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      git curl ca-certificates jq sqlite3 gnupg \
+      git curl ca-certificates jq sqlite3 gnupg util-linux \
     && mkdir -p -m 755 /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
          -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
@@ -14,6 +14,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g @anthropic-ai/claude-code
+
+# Claude Code refuses --permission-mode bypassPermissions when running as
+# root (a deliberate safety restriction) - the PM needs it for unattended
+# operation, so entrypoint.sh drops to this user for just that invocation.
+# Everything else (repo clones, sqlite, Slack) stays root, since Fly mounts
+# /data as root:root.
+RUN useradd --create-home --shell /bin/bash pmuser
 
 WORKDIR /app
 COPY entrypoint.sh ./entrypoint.sh
