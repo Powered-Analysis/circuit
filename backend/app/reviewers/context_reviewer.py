@@ -130,6 +130,7 @@ def _parse_extracted_context(raw: str | None) -> ExtractedContext | None:
 class ContextReviewer:
     def __init__(self) -> None:
         self._client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+        self.prompt_hash = _PROMPT_HASH
 
     async def review(self, inp: RawSubmissionInput) -> ContextReviewerResult:
         started = datetime.now(timezone.utc)
@@ -140,7 +141,8 @@ class ContextReviewer:
                 model=settings.reviewer_model,
                 # 16000, not 8000: this call now also transcribes attachment text (extracted_text)
                 # into the same output budget as thinking + the other structured fields. A long
-                # report can still exceed this and get truncated — a known v1 edge, not yet handled.
+                # report can still exceed this; truncation is detected below via
+                # stop_reason == "max_tokens" and surfaced as a retryable schema_error.
                 max_tokens=16000,
                 thinking={"type": "adaptive"},
                 output_config={
@@ -157,6 +159,20 @@ class ContextReviewer:
                 reasoning_summary=f"API error during context review: {type(exc).__name__}",
                 status=ContextStatus.api_error,
                 error_detail=str(exc),
+                started_at=started,
+                completed_at=completed,
+                latency_ms=int((completed - started).total_seconds() * 1000),
+                reviewer_backend=backend,
+                prompt_hash=_PROMPT_HASH,
+            )
+
+        if response.stop_reason == "max_tokens":
+            completed = datetime.now(timezone.utc)
+            return ContextReviewerResult(
+                context_approved=False,
+                reasoning_summary="Schema error: context reviewer response was truncated at max_tokens.",
+                status=ContextStatus.schema_error,
+                error_detail="Response truncated: exceeded the 16000 max_tokens cap",
                 started_at=started,
                 completed_at=completed,
                 latency_ms=int((completed - started).total_seconds() * 1000),
@@ -183,9 +199,24 @@ class ContextReviewer:
 
         completed = datetime.now(timezone.utc)
         latency_ms = int((completed - started).total_seconds() * 1000)
-        reasoning_summary = payload.get("reasoning_summary") or "No reasoning provided."
+        reasoning_summary = (payload.get("reasoning_summary") or "").strip()
         tokens_in = response.usage.input_tokens if response.usage else None
         tokens_out = response.usage.output_tokens if response.usage else None
+
+        if not reasoning_summary:
+            return ContextReviewerResult(
+                context_approved=False,
+                reasoning_summary="Schema error: reasoning_summary was empty.",
+                status=ContextStatus.schema_error,
+                error_detail="reasoning_summary was empty",
+                started_at=started,
+                completed_at=completed,
+                latency_ms=latency_ms,
+                reviewer_backend=backend,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                prompt_hash=_PROMPT_HASH,
+            )
 
         if payload.get("decision") == "accept":
             return ContextReviewerResult(

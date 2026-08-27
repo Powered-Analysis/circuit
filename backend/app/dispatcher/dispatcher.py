@@ -35,6 +35,7 @@ from app.models.input import (
 )
 from app.models.output import (
     ContextReviewerResult,
+    ContextStatus,
     CritiqueReviewerInput,
     ReviewerCategory,
     ReviewerResult,
@@ -158,6 +159,93 @@ async def _run_reviewer_with_timeout(
     )
 
 
+# Statuses that trigger an immediate single retry for the context reviewer (PRD 4), mirroring
+# _RETRYABLE_STATUSES above.
+_CONTEXT_RETRYABLE_STATUSES = {ContextStatus.api_error, ContextStatus.schema_error}
+
+
+async def _attempt_context(
+    reviewer,
+    inp: RawSubmissionInput,
+    timeout_s: int,
+) -> tuple[ContextReviewerResult | None, str | None]:
+    try:
+        result = await asyncio.wait_for(reviewer.review(inp), timeout=timeout_s)
+    except asyncio.TimeoutError:
+        raise
+    except Exception as e:
+        return None, f"{type(e).__name__}: {e}"
+
+    if result.status in _CONTEXT_RETRYABLE_STATUSES:
+        return None, result.error_detail or result.status.value
+    return result, None
+
+
+async def _run_context_reviewer_with_timeout(
+    reviewer,
+    inp: RawSubmissionInput,
+    timeout_s: int,
+) -> ContextReviewerResult:
+    from datetime import datetime
+    started = datetime.now(timezone.utc)
+
+    # ── Attempt 1 ────────────────────────────────────────────────────────────
+    try:
+        result, initial_error = await _attempt_context(reviewer, inp, timeout_s)
+    except asyncio.TimeoutError:
+        completed = datetime.now(timezone.utc)
+        return ContextReviewerResult(
+            context_approved=False,
+            reasoning_summary="Context review timed out.",
+            status=ContextStatus.timeout,
+            error_detail=f"Timed out after {timeout_s}s",
+            started_at=started,
+            completed_at=completed,
+            latency_ms=timeout_s * 1000,
+            reviewer_backend=f"{settings.reviewer_model}-timeout",
+            prompt_hash=getattr(reviewer, "prompt_hash", None),
+        )
+
+    if result is not None:
+        return result  # Clean first-attempt success
+
+    # ── Attempt 2 (single immediate retry) ───────────────────────────────────
+    try:
+        result, second_error = await _attempt_context(reviewer, inp, timeout_s)
+    except asyncio.TimeoutError:
+        completed = datetime.now(timezone.utc)
+        return ContextReviewerResult(
+            context_approved=False,
+            reasoning_summary="Context review timed out.",
+            status=ContextStatus.timeout,
+            error_detail=f"Timed out on retry after {timeout_s}s. Initial failure: {initial_error}",
+            started_at=started,
+            completed_at=completed,
+            latency_ms=int((datetime.now(timezone.utc) - started).total_seconds() * 1000),
+            reviewer_backend=f"{settings.reviewer_model}-timeout",
+            prompt_hash=getattr(reviewer, "prompt_hash", None),
+        )
+
+    completed = datetime.now(timezone.utc)
+
+    if result is not None:
+        result.error_detail = f"Succeeded on retry. Initial failure: {initial_error}"
+        return result
+
+    # Both attempts failed — terminal
+    return ContextReviewerResult(
+        context_approved=False,
+        reasoning_summary="Context review failed after retry.",
+        status=ContextStatus.api_error,
+        error_detail=f"Failed after retry. Attempt 1: {initial_error}. Attempt 2: {second_error}",
+        started_at=started,
+        completed_at=completed,
+        latency_ms=int((completed - started).total_seconds() * 1000),
+        reviewer_backend=settings.reviewer_model,
+        prompt_hash=getattr(reviewer, "prompt_hash", None),
+    )
+
+
 async def dispatch(
     inp: RawSubmissionInput,
     pool: asyncpg.Pool,
@@ -179,11 +267,19 @@ async def dispatch(
 
     # ── Phase 1 — context reviewer ────────────────────────────────────────────
     context_reviewer = ContextReviewer()
-    context_result: ContextReviewerResult = await asyncio.wait_for(
-        context_reviewer.review(inp),
-        timeout=settings.reviewer_timeout_seconds,
+    context_result: ContextReviewerResult = await _run_context_reviewer_with_timeout(
+        context_reviewer, inp, settings.reviewer_timeout_seconds
     )
     await write_context_log(pool, context_result, inp.request_id)
+
+    if context_result.status != ContextStatus.success:
+        # Execution failure (timeout/api_error/schema_error), not a content rejection — the
+        # `error` event is the SSE contract's distinct non-rejection failure channel.
+        yield _sse("error", {
+            "code": "context_review_failed",
+            "message": "Circuit couldn't complete the review of your submission. Please try again in a moment.",
+        })
+        return
 
     yield _sse("progress", {
         "step": 1,
