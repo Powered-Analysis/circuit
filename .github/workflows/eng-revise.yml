@@ -1,0 +1,83 @@
+name: Engineer revise
+
+on:
+  pull_request_review:
+    types: [submitted]
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: eng-revise-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  revise:
+    if: >
+      (github.event_name == 'pull_request_review' &&
+       github.event.review.user.login == 'nickybell' &&
+       github.event.review.state != 'approved' &&
+       github.event.pull_request.state == 'open' &&
+       startsWith(github.event.pull_request.head.ref, 'claude/')) ||
+      (github.event_name == 'issue_comment' &&
+       github.event.comment.user.login == 'nickybell' &&
+       github.event.issue.pull_request != null &&
+       github.event.issue.state == 'open')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Resolve PR head ref (issue_comment path)
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "issue_comment" ]; then
+            HEAD_REF=$(gh pr view "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --json headRefName -q .headRefName)
+            echo "head_ref=$HEAD_REF" >> "$GITHUB_OUTPUT"
+            echo "number=${{ github.event.issue.number }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "head_ref=${{ github.event.pull_request.head.ref }}" >> "$GITHUB_OUTPUT"
+            echo "number=${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Guard non-claude branch (issue_comment path)
+        if: github.event_name == 'issue_comment' && !startsWith(steps.pr.outputs.head_ref, 'claude/')
+        run: |
+          echo "Comment on a non-claude/* PR — nothing to do."
+          exit 0
+
+      - name: Checkout PR branch
+        if: startsWith(steps.pr.outputs.head_ref, 'claude/')
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.head_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Init circuit-prds submodule
+        if: startsWith(steps.pr.outputs.head_ref, 'claude/')
+        env:
+          SUBMODULE_SYNC_TOKEN: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
+        run: |
+          git config submodule.refs/circuit-prds.url "https://x-access-token:${SUBMODULE_SYNC_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
+          git submodule update --init --recursive refs/circuit-prds
+
+      - name: Run engineer (revision pass)
+        if: startsWith(steps.pr.outputs.head_ref, 'claude/')
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 60 --disallowedTools "Bash(curl *)"
+          track_progress: true
+          prompt: |
+            You are the senior engineer responding to Nicky's review on PR
+            #${{ steps.pr.outputs.number }}. Follow the revision procedure in
+            docs/team/senior-engineer.md exactly: rebase on main, answer every
+            comment with a code change or a stated reason, re-run the existing
+            test suite, and end with a feedback-to-commit map. Never touch
+            anything under backend/tests/.

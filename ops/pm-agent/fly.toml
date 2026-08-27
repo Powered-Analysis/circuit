@@ -1,0 +1,25 @@
+# Fly app for the product-manager agent. This app runs no web service - it's a
+# scheduled Machine that boots once a day, runs entrypoint.sh to completion,
+# and stops itself. The daily cadence is a machine-level property (not
+# expressible in fly.toml): pass it directly on first creation with
+# `fly machine run <image> --app circuit-pm --schedule daily --mount pm_data:/data ...`
+# (see https://fly.io/docs/machines/flyctl/fly-machine-run/#start-a-machine-on-a-schedule).
+# `fly deploy` handles subsequent image updates and preserves the machine's
+# existing schedule/mount config. See docs/team/ops.md for the DST
+# re-phase note that depends on this.
+
+app = "circuit-pm"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[mounts]
+  source = "pm_data"
+  destination = "/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+# No [[services]] block on purpose - this app accepts no inbound traffic.

@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# PM wake flow. Runs once per Fly Machine boot (daily schedule), then the
+# process exits and Fly stops the machine. Any uncaught error is caught by
+# the trap below, which posts a fallback Slack message so a silent failure
+# never looks like "the PM decided there was nothing to say today".
+set -uo pipefail
+
+DATA_DIR="/data"
+REPOS_DIR="${DATA_DIR}/repos"
+DB="${DATA_DIR}/state.sqlite"
+OUT_DIR="$(mktemp -d)/team-output"
+export OUT_DIR
+export GH_REPO="Powered-Analysis/circuit"
+export GH_TOKEN="${SUBMODULE_SYNC_TOKEN:?SUBMODULE_SYNC_TOKEN not set}"
+
+SLACK_POST="${REPOS_DIR}/circuit/scripts/team/slack-post.sh"
+
+fallback_posted=0
+on_error() {
+  if [ "$fallback_posted" -eq 0 ] && [ -x "$SLACK_POST" ]; then
+    SLACK_BOT_TOKEN="$SLACK_BOT_TOKEN" SLACK_CHANNEL_ID="$SLACK_CHANNEL_ID" \
+      "$SLACK_POST" ":warning: PM run failed before posting a briefing - check \`fly logs -a circuit-pm\`." || true
+  fi
+  exit 1
+}
+trap on_error ERR
+
+mkdir -p "$REPOS_DIR" "$OUT_DIR"
+sqlite3 "$DB" < /app/bin/state.sql
+
+# --- 1. Fetch repos -----------------------------------------------------
+for repo in circuit circuit-prds; do
+  dir="${REPOS_DIR}/${repo}"
+  if [ -d "$dir/.git" ]; then
+    git -C "$dir" fetch --prune origin
+    git -C "$dir" checkout main
+    git -C "$dir" reset --hard origin/main
+  else
+    git clone "https://x-access-token:${GH_TOKEN}@github.com/Powered-Analysis/${repo}.git" "$dir"
+  fi
+done
+cd "${REPOS_DIR}/circuit"
+
+# --- 2. Fresh GitHub views ------------------------------------------------
+LAST_BRIEFING_DATE=$(sqlite3 "$DB" "SELECT date FROM briefings ORDER BY date DESC LIMIT 1;")
+LAST_BRIEFING_TS=$(sqlite3 "$DB" "SELECT slack_ts FROM briefings ORDER BY date DESC LIMIT 1;")
+LAST_BRIEFING_DATE="$LAST_BRIEFING_DATE" GH_REPO="$GH_REPO" OUT_DIR="$OUT_DIR" \
+  /app/bin/gather-pm-context.sh
+
+# --- 3. Slack replies since last briefing --------------------------------
+SLACK_BOT_TOKEN="${SLACK_BOT_TOKEN:?SLACK_BOT_TOKEN not set}" \
+  SLACK_CHANNEL_ID="${SLACK_CHANNEL_ID:?SLACK_CHANNEL_ID not set}" \
+  LAST_BRIEFING_TS="$LAST_BRIEFING_TS" OUT_DIR="$OUT_DIR" \
+  /app/bin/slack-fetch-replies.sh
+
+# --- 4. SQLite pre-read: dump open decisions/pace/proposals for the prompt
+sqlite3 -json "$DB" "SELECT * FROM decisions WHERE status != 'answered';" > "${OUT_DIR}/open-decisions.json"
+sqlite3 -json "$DB" "SELECT * FROM pace ORDER BY date DESC LIMIT 5;" > "${OUT_DIR}/recent-pace.json"
+sqlite3 -json "$DB" "SELECT * FROM proposals WHERE status = 'proposed';" > "${OUT_DIR}/open-proposals.json"
+sqlite3 -json "$DB" "SELECT * FROM prd_traceability ORDER BY checked_at DESC;" > "${OUT_DIR}/prd-traceability.json"
+cp /app/bin/state.sql "${OUT_DIR}/ledger-schema.sql"
+
+# --- 5. Run the PM agent (scrubbed env - only auth + repo paths visible) --
+# GH_TOKEN inside Claude's own env is PM_GROOMING_TOKEN, NOT the broad
+# SUBMODULE_SYNC_TOKEN used above for repo clones/fetch and below for the
+# PRD-PR push - a separate, narrowly-scoped fine-grained PAT (circuit repo
+# only: Issues read/write, Pull requests read) provisioned specifically for
+# the PM's live `gh` grooming calls, since Claude's process here reads
+# untrusted external content (PR diffs, Slack replies) and shouldn't hold
+# push-scoped credentials to either repo. See docs/team/ops.md.
+PRD_REPO_PATH="${REPOS_DIR}/circuit-prds" \
+OUT_DIR="$OUT_DIR" \
+PM_GROOMING_TOKEN="${PM_GROOMING_TOKEN:?PM_GROOMING_TOKEN not set}" \
+GH_REPO="$GH_REPO" \
+CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:?CLAUDE_CODE_OAUTH_TOKEN not set}" \
+  env -i \
+    PATH="$PATH" HOME="$HOME" \
+    CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" \
+    GH_TOKEN="$PM_GROOMING_TOKEN" GH_REPO="$GH_REPO" \
+    OUT_DIR="$OUT_DIR" PRD_REPO_PATH="$PRD_REPO_PATH" \
+    claude -p --model claude-fable-5 --effort high \
+    --disallowedTools "Bash(curl *)" \
+    "You are the product manager. Read docs/team/product-manager.md and \
+ docs/team/operating-agreement.md in full and follow them exactly. Context \
+ for this run is in \$OUT_DIR/gh-context.json, \$OUT_DIR/slack-replies.json, \
+ \$OUT_DIR/open-decisions.json, \$OUT_DIR/recent-pace.json, \
+ \$OUT_DIR/open-proposals.json, and \$OUT_DIR/prd-traceability.json \
+ (previously recorded conformance results - check here before re-deriving a \
+ PRD section's status from scratch). \$OUT_DIR/ledger-schema.sql has the \
+ exact table/column definitions to target when you write ledger-updates.sql \
+ below - read it before writing any SQL. Do the conformance review, groom \
+ the issue queue via gh, and stage any PRD edit in \$PRD_REPO_PATH (commit \
+ locally, do not push). Then write exactly three files to \$OUT_DIR: \
+ briefing-blocks.json (a Slack Block Kit array per the briefing spec), \
+ ledger-updates.sql (SQL statements to apply against the \
+ decisions/pace/proposals/prd_traceability tables reflecting what you found \
+ and decided this run), and, only if you staged a PRD edit, prd-pr.json \
+ with {title, body}. Do not push or post anything yourself - a separate \
+ privileged step handles that."
+
+# --- 6. Post-process (privileged: this is what actually touches Slack/git)
+if [ -f "${OUT_DIR}/ledger-updates.sql" ]; then
+  sqlite3 "$DB" < "${OUT_DIR}/ledger-updates.sql"
+fi
+
+if [ -f "${OUT_DIR}/prd-pr.json" ]; then
+  cd "$PRD_REPO_PATH"
+  PRD_PR_TITLE=$(jq -r '.title' "${OUT_DIR}/prd-pr.json")
+  jq -r '.body' "${OUT_DIR}/prd-pr.json" > "${OUT_DIR}/prd-pr-body.md"
+  GH_TOKEN="$GH_TOKEN" PRD_PR_TITLE="$PRD_PR_TITLE" PRD_PR_BODY_FILE="${OUT_DIR}/prd-pr-body.md" \
+    /app/bin/open-prd-pr.sh
+  cd "${REPOS_DIR}/circuit"
+fi
+
+if [ -f "${OUT_DIR}/briefing-blocks.json" ]; then
+  ts=$(SLACK_BOT_TOKEN="$SLACK_BOT_TOKEN" SLACK_CHANNEL_ID="$SLACK_CHANNEL_ID" \
+    "$SLACK_POST" --blocks-file "${OUT_DIR}/briefing-blocks.json")
+  today=$(date -u +%Y-%m-%d)
+  sqlite3 "$DB" "INSERT OR REPLACE INTO briefings (date, slack_ts, content) VALUES ('${today}', '${ts}', readfile('${OUT_DIR}/briefing-blocks.json'));"
+  fallback_posted=1
+else
+  echo "No briefing-blocks.json produced by the PM run" >&2
+  false
+fi
+
+echo "PM run complete."
