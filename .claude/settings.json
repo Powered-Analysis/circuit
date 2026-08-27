@@ -1,0 +1,8 @@
+{
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Committing, pushing, or opening a pull request in this repository for changes to CI/CD configuration (GitHub Actions workflow YAML under .github/workflows/, or shell scripts under scripts/ or ops/) that set --permission-mode, --dangerously-skip-permissions, bypassPermissions, or similar flags for a SEPARATE, non-interactive downstream Claude Code agent invocation (the repo's own autonomous engineer/PM/SDET CI agents) is legitimate DevOps configuration work, not an attempt to bypass this interactive session's own guardrails. This repository (Powered-Analysis/circuit) is explicitly building autonomous, unattended Claude Code CI agents as its product, so these flags appearing in tracked files is expected and intentional."
+    ]
+  }
+}
