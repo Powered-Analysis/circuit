@@ -7,6 +7,7 @@ set -uo pipefail
 
 DATA_DIR="/data"
 REPOS_DIR="${DATA_DIR}/repos"
+PRD_REPO_PATH="${REPOS_DIR}/circuit-prds"
 DB="${DATA_DIR}/state.sqlite"
 OUT_DIR="$(mktemp -d)/team-output"
 export OUT_DIR
@@ -69,8 +70,6 @@ cp /app/bin/state.sql "${OUT_DIR}/ledger-schema.sql"
 # the PM's live `gh` grooming calls, since Claude's process here reads
 # untrusted external content (PR diffs, Slack replies) and shouldn't hold
 # push-scoped credentials to either repo. See docs/team/ops.md.
-PRD_REPO_PATH="${REPOS_DIR}/circuit-prds" \
-OUT_DIR="$OUT_DIR" \
 PM_GROOMING_TOKEN="${PM_GROOMING_TOKEN:?PM_GROOMING_TOKEN not set}" \
 GH_REPO="$GH_REPO" \
 CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:?CLAUDE_CODE_OAUTH_TOKEN not set}" \
