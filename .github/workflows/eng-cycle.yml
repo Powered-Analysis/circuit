@@ -4,7 +4,8 @@ on:
   pull_request:
     types: [closed]
   schedule:
-    - cron: "15 11 * * *" # ~7:15am ET safety net; the merge trigger above is the primary path
+    - cron: "15 7 * * *" # ~7:15am ET safety net; the merge trigger above is the primary path
+      timezone: "America/New_York" # DST-proof - GHA converts to UTC internally, no manual re-phase needed
   workflow_dispatch:
     inputs:
       issue:
