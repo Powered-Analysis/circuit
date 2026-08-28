@@ -73,7 +73,6 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 60 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
-          track_progress: true
           prompt: |
             You are the senior engineer responding to Nicky's review on PR
             #${{ steps.pr.outputs.number }}. Follow the revision procedure in

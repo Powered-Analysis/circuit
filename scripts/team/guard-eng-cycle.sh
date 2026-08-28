@@ -27,7 +27,12 @@ fi
 # "any bot" - the team's Slack app is a single shared identity across GHA
 # alerts and the PM today, but this keeps the check correct if another bot
 # or app is ever invited into the channel.
-if [ -n "${SLACK_BOT_TOKEN:-}" ] && [ -n "${SLACK_CHANNEL_ID:-}" ]; then
+# Only checks after ~11:00 UTC (past the PM's ~10:00 UTC wake time plus an
+# hour of buffer) - this guard also runs on every merge event, any time of
+# day, and a merge at say 1am ET is hours before the PM has even had its
+# daily chance to run yet. Without this, every early merge fired a false
+# "PM didn't post" alarm before the PM's window had even opened.
+if [ -n "${SLACK_BOT_TOKEN:-}" ] && [ -n "${SLACK_CHANNEL_ID:-}" ] && [ "$(date -u +%H)" -ge 11 ]; then
   today_start_epoch=$(date -u -d 'today 00:00:00' +%s 2>/dev/null || date -u -v0H -v0M -v0S +%s)
   our_bot_id=$(curl -sS -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" \
     "https://slack.com/api/auth.test" | jq -r '.bot_id // empty')
