@@ -31,28 +31,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Resolve PR head ref (issue_comment path)
+      - name: Resolve PR state and head ref
         id: pr
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ github.event_name }}" = "issue_comment" ]; then
-            HEAD_REF=$(gh pr view "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --json headRefName -q .headRefName)
-            echo "head_ref=$HEAD_REF" >> "$GITHUB_OUTPUT"
-            echo "number=${{ github.event.issue.number }}" >> "$GITHUB_OUTPUT"
+            NUMBER="${{ github.event.issue.number }}"
           else
-            echo "head_ref=${{ github.event.pull_request.head.ref }}" >> "$GITHUB_OUTPUT"
-            echo "number=${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+            NUMBER="${{ github.event.pull_request.number }}"
           fi
+          # Live re-check, not the triggering event's payload - a PR can merge
+          # in the few seconds between a comment/review firing this workflow
+          # and this step actually running (e.g. an "LGTM" comment immediately
+          # followed by clicking merge), and the payload's state is a snapshot
+          # from the moment the event fired, not from now.
+          PR_JSON=$(gh pr view "$NUMBER" --repo "${{ github.repository }}" --json headRefName,state)
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+          echo "head_ref=$(echo "$PR_JSON" | jq -r .headRefName)" >> "$GITHUB_OUTPUT"
+          echo "state=$(echo "$PR_JSON" | jq -r .state)" >> "$GITHUB_OUTPUT"
 
-      - name: Guard non-claude branch (issue_comment path)
-        if: github.event_name == 'issue_comment' && !startsWith(steps.pr.outputs.head_ref, 'claude/')
+      - name: Guard closed/merged or non-claude PR
+        if: steps.pr.outputs.state != 'OPEN' || !startsWith(steps.pr.outputs.head_ref, 'claude/')
         run: |
-          echo "Comment on a non-claude/* PR — nothing to do."
+          echo "PR #${{ steps.pr.outputs.number }} is state=${{ steps.pr.outputs.state }}, head=${{ steps.pr.outputs.head_ref }} — nothing to do."
           exit 0
 
       - name: Checkout PR branch
-        if: startsWith(steps.pr.outputs.head_ref, 'claude/')
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'claude/')
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.pr.outputs.head_ref }}
@@ -60,7 +66,7 @@ jobs:
           persist-credentials: false
 
       - name: Init circuit-prds submodule
-        if: startsWith(steps.pr.outputs.head_ref, 'claude/')
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'claude/')
         env:
           SUBMODULE_SYNC_TOKEN: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
         run: |
@@ -68,7 +74,7 @@ jobs:
           git submodule update --init --recursive refs/circuit-prds
 
       - name: Run engineer (revision pass)
-        if: startsWith(steps.pr.outputs.head_ref, 'claude/')
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'claude/')
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
