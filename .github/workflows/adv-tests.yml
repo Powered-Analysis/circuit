@@ -15,6 +15,7 @@ permissions:
   pull-requests: write
   issues: write
   id-token: write
+  actions: read # guard reads this workflow's own run history via `gh api .../runs`
 
 jobs:
   test-cycle:
@@ -39,7 +40,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh pr list --repo "${{ github.repository }}" --head-pattern 'advtest/*' --state open --json number -q '. | length' | grep -qv '^0$'; then
+          # `gh pr list` has no glob/pattern flag (--head is exact-match only),
+          # so filter open PRs by head-branch prefix with jq, mirroring
+          # scripts/team/guard-eng-cycle.sh's one-open-PR brake.
+          open_count=$(gh pr list --repo "${{ github.repository }}" --state open --json headRefName \
+            --jq '[.[] | select(.headRefName | startswith("advtest/"))] | length')
+          if [ "$open_count" -gt 0 ]; then
             echo "An advtest/* PR is already open — nothing to do."
             echo "should_run=false" >> "$GITHUB_OUTPUT"
             exit 0
