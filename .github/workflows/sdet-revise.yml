@@ -1,0 +1,112 @@
+name: SDET revise
+
+on:
+  pull_request_review:
+    types: [submitted]
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: sdet-revise-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+# The SDET revise loop runs with deliberately narrower privileges than the
+# senior engineer's eng-revise. The SDET may revise its own tests and talk to
+# the rest of the team, but it may NOT rewrite the product or open PRs:
+#   contents: write       -> commit & push test revisions to its own advtest/* branch
+#   issues: write         -> open issues for the engineer/PM, and post PR conversation
+#                            comments (a PR comment is an issue comment under the hood)
+#   pull-requests: read   -> read the triggering review/comment + PR context, but NOT
+#                            write: creating or modifying a PR needs pull-requests:
+#                            write, so GitHub rejects it at the API. This is the
+#                            enforcement of "the SDET communicates via Issues, it does
+#                            not open non-test PRs" - a token scope, not a tool
+#                            blocklist that a new tool surface could slip past.
+permissions:
+  contents: write
+  issues: write
+  pull-requests: read
+  id-token: write
+
+jobs:
+  revise:
+    if: >
+      (github.event_name == 'pull_request_review' &&
+       github.event.review.user.login == 'nickybell' &&
+       github.event.review.state != 'approved' &&
+       github.event.pull_request.state == 'open' &&
+       startsWith(github.event.pull_request.head.ref, 'advtest/')) ||
+      (github.event_name == 'issue_comment' &&
+       github.event.comment.user.login == 'nickybell' &&
+       github.event.issue.pull_request != null &&
+       github.event.issue.state == 'open')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Resolve PR state and head ref
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "issue_comment" ]; then
+            NUMBER="${{ github.event.issue.number }}"
+          else
+            NUMBER="${{ github.event.pull_request.number }}"
+          fi
+          # Live re-check, not the triggering event's payload - a PR can merge in
+          # the seconds between the comment/review firing this workflow and this
+          # step running, and the payload's state is a snapshot from when the event
+          # fired. Mirrors eng-revise.yml. The issue_comment job-level `if` above
+          # can't filter on head ref (the payload carries none), so the advtest/*
+          # gate lives in the guard step below.
+          PR_JSON=$(gh pr view "$NUMBER" --repo "${{ github.repository }}" --json headRefName,state)
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+          echo "head_ref=$(echo "$PR_JSON" | jq -r .headRefName)" >> "$GITHUB_OUTPUT"
+          echo "state=$(echo "$PR_JSON" | jq -r .state)" >> "$GITHUB_OUTPUT"
+
+      - name: Guard closed/merged or non-advtest PR
+        if: steps.pr.outputs.state != 'OPEN' || !startsWith(steps.pr.outputs.head_ref, 'advtest/')
+        run: |
+          echo "PR #${{ steps.pr.outputs.number }} is state=${{ steps.pr.outputs.state }}, head=${{ steps.pr.outputs.head_ref }} — nothing to do."
+          exit 0
+
+      - name: Checkout PR branch
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'advtest/')
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.head_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Init circuit-prds submodule
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'advtest/')
+        env:
+          SUBMODULE_SYNC_TOKEN: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
+        run: |
+          git config submodule.refs/circuit-prds.url "https://x-access-token:${SUBMODULE_SYNC_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
+          git submodule update --init --recursive refs/circuit-prds
+
+      - name: Run SDET (revision pass)
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'advtest/')
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 45 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          prompt: |
+            You are the adversarial test engineer responding to Nicky's review on
+            advtest PR #${{ steps.pr.outputs.number }}. Read docs/team/sdet.md in
+            full and follow it exactly — including its independence rules and the
+            "Revision procedure (triggered by sdet-revise.yml)" section.
+
+            In brief: rebase on main; give every comment a response. Comments about
+            the tests themselves are yours to fix directly on this advtest/* branch
+            (tests and their config are the SDET's to revise). Never weaken a
+            failing test to make it green — a discrepancy stays a discrepancy until
+            a code fix lands or Nicky arbitrates.
+
+            You may NOT revise production code and you may NOT open pull requests.
+            When feedback implies work outside backend/tests/ — a real bug, a spec
+            change, a follow-up — open a GitHub issue for the senior engineer or PM
+            and reference it back in your response; that is how this team hands work
+            across roles. Re-run the suite, then end with a feedback → commit/issue
+            map posted as a PR comment.
