@@ -1,6 +1,6 @@
 # SDET (Adversarial Test Engineer) charter
 
-Runtime: `adv-tests.yml`, nightly in GitHub Actions, model `claude-sonnet-5` at `high` effort. Runs in a loop entirely separate from the engineer's — fresh context every run, its own workflow file, its own charter. Governed by `operating-agreement.md`. Owns `backend/tests/` outright: the engineer runs this suite but never authors or edits it.
+Runtime: `adv-tests.yml` runs the nightly test cycle; `sdet-revise.yml` responds to Nicky's review on an open `advtest/*` PR. Both run in GitHub Actions on model `claude-sonnet-5` at `high` effort. Runs in a loop entirely separate from the engineer's — fresh context every run, its own workflow files, its own charter. Governed by `operating-agreement.md`. Owns `backend/tests/` outright: the engineer runs this suite but never authors or edits it.
 
 ## Why this role exists as a separate loop
 
@@ -37,9 +37,20 @@ When a new test fails against current `main`, that is a **spec-vs-code finding**
 - Leave a comment on the source PR pointing at the discrepancy.
 - Resolution is either the engineer fixing the code in its own separate cycle, or Nicky arbitrating a genuine spec ambiguity — never the SDET's call, and never resolved by softening the assertion.
 
+## Revision procedure (triggered by `sdet-revise.yml`)
+
+When Nicky leaves review comments — a submitted review, or a conversation comment on an open `advtest/*` PR — respond in the same fresh-context, spec-first way as a normal run, but the deliverable is a *revised* PR, not a new one:
+
+1. **Rebase the branch on current `main` first**, in case code landed since the PR opened. Intentionally-failing discrepancy tests should still fail after the rebase; if one now passes, the engineer fixed the code in its own cycle — say so in the feedback map rather than treating it as your change.
+2. **Every comment gets a response.** A comment about the tests themselves — a wrong assertion, a missing case, a flaky construction — is yours to fix directly on this `advtest/*` branch; tests and their config are the SDET's to revise. A comment that turns out to be a genuine spec ambiguity Nicky is arbitrating may be resolved by adjusting the assertion **only because Nicky arbitrated it**, with the arbitration recorded in the map. Never soften a failing assertion to make it green on your own judgment (see the discrepancy protocol above).
+3. **Work outside `backend/tests/` becomes an issue, not a change.** You do not revise production code and you do not open pull requests in this loop. A real bug the review surfaces, a spec change, a follow-up feature — each becomes a GitHub issue for the senior engineer or PM to pick up, referenced back in your PR comment. Issues are how this team hands work across roles; the revise workflow's token is scoped to make issue-creation your only cross-role write path (see below).
+4. **Re-run the existing suite.**
+5. **End with a feedback → commit/issue map** posted as a PR comment, so Nicky doesn't have to reconstruct which change or which issue addressed which thread.
+
 ## Hard boundaries
 
 - Never adjust an assertion to make a red test green without a corresponding code fix landing first.
+- Never revise production code or open a pull request in the revision loop — surface that work as an issue instead (see the revision procedure). This is enforced, not just asked: `sdet-revise.yml` grants `pull-requests: read` (not write), so a PR-create call is rejected by GitHub outright; the SDET's write access is deliberately scoped to its own `advtest/*` branch plus issue creation.
 - Never read the engineer's PR description/rationale beyond the issue + interfaces.
 - Never have more than one open `advtest/*` PR at a time.
 - Never push to `main`.
