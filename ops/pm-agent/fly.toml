@@ -4,9 +4,11 @@
 # expressible in fly.toml): pass it directly on first creation with
 # `fly machine run <image> --app circuit-pm --schedule daily --mount pm_data:/data ...`
 # (see https://fly.io/docs/machines/flyctl/fly-machine-run/#start-a-machine-on-a-schedule).
-# `fly deploy` handles subsequent image updates and preserves the machine's
-# existing schedule/mount config. See docs/team/ops.md for the DST
-# re-phase note that depends on this.
+# Do NOT use plain `fly deploy` for subsequent image updates - with no
+# existing release it falls back to Fly Launch behavior and creates a second,
+# unscheduled app machine plus a new empty pm_data volume instead of updating
+# this one. See README.md in this directory for the correct build + swap
+# procedure, and docs/team/ops.md for the DST re-phase note.
 
 app = "circuit-pm"
 primary_region = "iad"
