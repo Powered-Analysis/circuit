@@ -113,11 +113,26 @@ human auditor learns *why* you rejected, so it matters most for `other`.)
   attribution for the EMEA app-install campaign" — drop the particulars and keep "marketing
   attribution". This field is grouped in SQL across submissions, so consistent phrasing matters more
   than richness.
-- analysis_type: The methodology, as a short lowercase noun phrase in the same style ("randomized
-  experiment", "observational study", "time-series forecast", "descriptive summary"). Emit exactly
-  ONE type: the method that most defines how the analysis reaches its conclusion. If several are
-  present, pick the dominant one — e.g., an A/B test evaluated with a t-test is a "randomized
-  experiment" (how the data was produced drives the conclusion), not "hypothesis testing".
+- analysis_type: The single methodology that best characterizes the analysis, as a short lowercase
+  noun phrase in the same style. Emit exactly ONE type (v1 records one primary type per submission).
+  When several methods co-occur, do NOT weigh which is subjectively "most important" — apply this
+  precedence and take the FIRST tier that applies, so the choice is repeatable:
+    1. The study DESIGN that produced the data, when the conclusion rests on it — "randomized
+       experiment" (incl. A/B test), "quasi-experiment", or "observational study". A design outranks
+       the statistical test used to evaluate it: an A/B test evaluated with a t-test is a "randomized
+       experiment", NOT "hypothesis testing".
+    2. A method that draws a cause-and-effect claim from non-experimental data — regression
+       discontinuity, difference-in-differences, instrumental variables, matched-cohort — "causal
+       inference".
+    3. A method whose output is a prediction or projection — a trained/fitted predictive model, or a
+       "time-series forecast".
+    4. Otherwise it is descriptive/exploratory — summary statistics, cross-tabs, a single reported
+       metric or trend — "descriptive summary".
+  Worked examples: A/B test read out with a t-test → "randomized experiment" (tier 1);
+  difference-in-differences on observational sales data → "causal inference" (tier 2); an ARIMA
+  revenue projection → "time-series forecast" (tier 3); churn broken out by segment with means and
+  percentages → "descriptive summary" (tier 4). Pick the earliest matching tier; that removes the
+  judgment call when methods appear together.
 - extracted_context: A JSON *string* containing any of these keys that are present:
     research_question, data_sources, hypotheses, analytic_methods, key_findings
   Example: "{\"research_question\": \"Does X cause Y?\", \"analytic_methods\": \"OLS regression\"}"
