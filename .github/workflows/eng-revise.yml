@@ -11,10 +11,8 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
-  id-token: write
+  contents: read
+  pull-requests: read
 
 jobs:
   revise:
@@ -68,9 +66,9 @@ jobs:
       - name: Init circuit-prds submodule
         if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'claude/')
         env:
-          SUBMODULE_SYNC_TOKEN: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
+          CIRCUIT_READ_TOKEN: ${{ secrets.CIRCUIT_READ_TOKEN }}
         run: |
-          git config submodule.refs/circuit-prds.url "https://x-access-token:${SUBMODULE_SYNC_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
+          git config submodule.refs/circuit-prds.url "https://x-access-token:${CIRCUIT_READ_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
           git submodule update --init --recursive refs/circuit-prds
 
       - name: Run engineer (revision pass)
@@ -78,6 +76,7 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
           claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 60 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer responding to Nicky's review on PR

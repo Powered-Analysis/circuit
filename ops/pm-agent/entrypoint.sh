@@ -12,7 +12,8 @@ DB="${DATA_DIR}/state.sqlite"
 OUT_DIR="$(mktemp -d)/team-output"
 export OUT_DIR
 export GH_REPO="Powered-Analysis/circuit"
-export GH_TOKEN="${SUBMODULE_SYNC_TOKEN:?SUBMODULE_SYNC_TOKEN not set}"
+export GH_TOKEN="${CIRCUIT_READ_TOKEN:?CIRCUIT_READ_TOKEN not set}"
+CIRCUIT_PRDS_WRITE_TOKEN="${CIRCUIT_PRDS_WRITE_TOKEN:?CIRCUIT_PRDS_WRITE_TOKEN not set}"
 
 # System-wide (not --global, which is root-only) so both root's routine git
 # ops below and pmuser's later ones aren't blocked by git's dubious-ownership
@@ -72,8 +73,8 @@ cp /app/bin/state.sql "${OUT_DIR}/ledger-schema.sql"
 
 # --- 5. Run the PM agent (scrubbed env - only auth + repo paths visible) --
 # GH_TOKEN inside Claude's own env is PM_GROOMING_TOKEN, NOT the broad
-# SUBMODULE_SYNC_TOKEN used above for repo clones/fetch and below for the
-# PRD-PR push - a separate, narrowly-scoped fine-grained PAT (circuit repo
+# CIRCUIT_READ_TOKEN used above for repo clones/fetch, nor CIRCUIT_PRDS_WRITE_TOKEN
+# used below for the PRD-PR push - a separate, narrowly-scoped fine-grained PAT (circuit repo
 # only: Issues read/write, Pull requests read) provisioned specifically for
 # the PM's live `gh` grooming calls, since Claude's process here reads
 # untrusted external content (PR diffs, Slack replies) and shouldn't hold
@@ -139,7 +140,10 @@ if [ -f "${OUT_DIR}/prd-pr.json" ]; then
   cd "$PRD_REPO_PATH"
   PRD_PR_TITLE=$(jq -r '.title' "${OUT_DIR}/prd-pr.json")
   jq -r '.body' "${OUT_DIR}/prd-pr.json" > "${OUT_DIR}/prd-pr-body.md"
-  GH_TOKEN="$GH_TOKEN" PRD_PR_TITLE="$PRD_PR_TITLE" PRD_PR_BODY_FILE="${OUT_DIR}/prd-pr-body.md" \
+  # The clone's origin remote carries CIRCUIT_READ_TOKEN (embedded at fetch
+  # time in step 1), which cannot push - override with the write-tier PAT
+  # here rather than relying on origin's credential.
+  GH_TOKEN="$CIRCUIT_PRDS_WRITE_TOKEN" PRD_PR_TITLE="$PRD_PR_TITLE" PRD_PR_BODY_FILE="${OUT_DIR}/prd-pr-body.md" \
     /app/bin/open-prd-pr.sh
   cd "${REPOS_DIR}/circuit"
 fi

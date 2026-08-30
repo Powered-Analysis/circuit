@@ -50,7 +50,7 @@ When Nicky leaves review comments — a submitted review, or a conversation comm
 ## Hard boundaries
 
 - Never adjust an assertion to make a red test green without a corresponding code fix landing first.
-- Never revise production code or open a pull request in the revision loop — surface that work as an issue instead (see the revision procedure). This is enforced, not just asked: `sdet-revise.yml` grants `pull-requests: read` (not write), so a PR-create call is rejected by GitHub outright; the SDET's write access is deliberately scoped to its own `advtest/*` branch plus issue creation.
+- Never revise production code or open a pull request in the revision loop — surface that work as an issue instead (see the revision procedure). This is enforced, not just asked: `sdet-revise.yml`'s `github_token` is `CIRCUIT_REVISER_TOKEN`, a fine-grained PAT scoped to `pull-requests: read` (not write), so a PR-create call is rejected by GitHub outright; the SDET's write access is deliberately scoped to its own `advtest/*` branch plus issue creation.
 - Never read the engineer's PR description/rationale beyond the issue + interfaces.
 - Never have more than one open `advtest/*` PR at a time.
 - Never push to `main`.

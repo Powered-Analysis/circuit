@@ -5,6 +5,9 @@ on:
     types: [prds-updated]
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 concurrency:
   group: sync-prds-submodule
   cancel-in-progress: false
@@ -13,16 +16,21 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout circuit (with submodule)
+      - name: Checkout circuit
         uses: actions/checkout@v4
         with:
-          submodules: recursive
           fetch-depth: 0
-          # Used for checkout, the private submodule fetch, AND the push back to main.
-          token: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
+          # Persisted (default) so the push step below rides this credential.
+          # CIRCUIT_AUTHOR_TOKEN can't read circuit-prds, so the submodule
+          # fetch is a separate step on the shared read-tier token.
+          token: ${{ secrets.CIRCUIT_AUTHOR_TOKEN }}
 
-      - name: Update submodule to latest circuit-prds main
-        run: git submodule update --remote --recursive refs/circuit-prds
+      - name: Init circuit-prds submodule
+        env:
+          CIRCUIT_READ_TOKEN: ${{ secrets.CIRCUIT_READ_TOKEN }}
+        run: |
+          git config submodule.refs/circuit-prds.url "https://x-access-token:${CIRCUIT_READ_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
+          git submodule update --init --remote --recursive refs/circuit-prds
 
       - name: Commit and push if changed
         run: |

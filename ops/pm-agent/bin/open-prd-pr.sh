@@ -4,8 +4,8 @@
 # the operating agreement. Run from /data/repos/circuit-prds after Claude has
 # already made the edit(s) and left the working tree dirty.
 #
-# Requires: git, gh (authenticated via a token with push access to
-# circuit-prds - SUBMODULE_SYNC_TOKEN). Env: PRD_PR_TITLE, PRD_PR_BODY_FILE.
+# Requires: git, gh (authenticated via GH_TOKEN, a token with push access to
+# circuit-prds - CIRCUIT_PRDS_WRITE_TOKEN). Env: PRD_PR_TITLE, PRD_PR_BODY_FILE.
 set -euo pipefail
 
 REPO="Powered-Analysis/circuit-prds"
@@ -25,7 +25,10 @@ git checkout -b "$branch"
 git add -A
 git -c user.name="circuit-pm[bot]" -c user.email="circuit-pm@users.noreply.github.com" \
   commit -m "docs: ${TITLE}"
-git push -u origin "$branch"
+# origin's embedded credential is CIRCUIT_READ_TOKEN (set at clone time by
+# entrypoint.sh step 1) and cannot push - push via an explicit URL carrying
+# the write-tier GH_TOKEN instead of relying on origin's remote.
+git push "https://x-access-token:${GH_TOKEN:?set GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${branch}"
 
 gh pr create --repo "$REPO" --base main --head "$branch" --title "$TITLE" --body-file "$BODY_FILE"
 

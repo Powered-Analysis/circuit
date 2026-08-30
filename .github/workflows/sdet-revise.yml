@@ -12,21 +12,23 @@ concurrency:
 
 # The SDET revise loop runs with deliberately narrower privileges than the
 # senior engineer's eng-revise. The SDET may revise its own tests and talk to
-# the rest of the team, but it may NOT rewrite the product or open PRs:
-#   contents: write       -> commit & push test revisions to its own advtest/* branch
-#   issues: write         -> open issues for the engineer/PM, and post PR conversation
-#                            comments (a PR comment is an issue comment under the hood)
-#   pull-requests: read   -> read the triggering review/comment + PR context, but NOT
-#                            write: creating or modifying a PR needs pull-requests:
-#                            write, so GitHub rejects it at the API. This is the
-#                            enforcement of "the SDET communicates via Issues, it does
-#                            not open non-test PRs" - a token scope, not a tool
-#                            blocklist that a new tool surface could slip past.
+# the rest of the team, but it may NOT rewrite the product or open PRs. The
+# workflow-scoped GITHUB_TOKEN below is read-only across the board — none of
+# the SDET's actual writes (commits to advtest/*, issues, PR comments) ride
+# it. Those come from CIRCUIT_REVISER_TOKEN, the fine-grained PAT passed as
+# this step's `github_token`, which is scoped to:
+#   contents: write        -> commit & push test revisions to its own advtest/* branch
+#   issues: write           -> open issues for the engineer/PM, and post PR conversation
+#                              comments (a PR comment is an issue comment under the hood)
+#   pull-requests: read     -> read the triggering review/comment + PR context, but NOT
+#                              write: creating or modifying a PR needs pull-requests:
+#                              write, so GitHub rejects it at the API. This is the
+#                              enforcement of "the SDET communicates via Issues, it does
+#                              not open non-test PRs" - a token scope, not a tool
+#                              blocklist that a new tool surface could slip past.
 permissions:
-  contents: write
-  issues: write
+  contents: read
   pull-requests: read
-  id-token: write
 
 jobs:
   revise:
@@ -81,9 +83,9 @@ jobs:
       - name: Init circuit-prds submodule
         if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'advtest/')
         env:
-          SUBMODULE_SYNC_TOKEN: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
+          CIRCUIT_READ_TOKEN: ${{ secrets.CIRCUIT_READ_TOKEN }}
         run: |
-          git config submodule.refs/circuit-prds.url "https://x-access-token:${SUBMODULE_SYNC_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
+          git config submodule.refs/circuit-prds.url "https://x-access-token:${CIRCUIT_READ_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
           git submodule update --init --recursive refs/circuit-prds
 
       - name: Run SDET (revision pass)
@@ -91,6 +93,7 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
           claude_args: --model claude-sonnet-5 --effort high --max-turns 45 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the adversarial test engineer responding to Nicky's review on
