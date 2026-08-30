@@ -42,6 +42,11 @@ sqlite3 "$DB" < /app/bin/state.sql
 for repo in circuit circuit-prds; do
   dir="${REPOS_DIR}/${repo}"
   if [ -d "$dir/.git" ]; then
+    # Re-embed the CURRENT token every run: /data persists across boots, so
+    # origin's URL otherwise keeps whatever token was live at first-clone
+    # time - a rotated/expired PAT then fails every fetch with "Invalid
+    # username or token" even though the Fly secret is correct.
+    git -C "$dir" remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/Powered-Analysis/${repo}.git"
     git -C "$dir" fetch --prune origin
     git -C "$dir" checkout main
     git -C "$dir" reset --hard origin/main
