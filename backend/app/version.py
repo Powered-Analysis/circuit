@@ -4,10 +4,10 @@ Prefers the GIT_SHA env var — set at deploy time (e.g. by the Fly.io build ste
 production container typically doesn't ship a .git directory. Falls back to `git rev-parse HEAD` for
 local dev, where the working tree is present.
 
-TODO(Phase 3 deploy): nothing sets GIT_SHA yet — Dockerfile/fly.toml don't exist. Until they do,
-APP_VERSION resolves to None in any environment without a .git dir (silently — no crash). Wire this up
-when writing the Dockerfile: either `fly deploy --env GIT_SHA=$(git rev-parse HEAD)` (set on your machine,
-where .git exists) or bake it in at image build time via `ARG GIT_SHA` / `ENV GIT_SHA=$GIT_SHA`.
+The root Dockerfile threads GIT_SHA in at build time via `ARG GIT_SHA` / `ENV GIT_SHA=$GIT_SHA`;
+`.github/workflows/deploy.yml` supplies it with `flyctl deploy --build-arg GIT_SHA=${{ github.sha }}`.
+Any environment that builds the image without passing `--build-arg GIT_SHA=...` (or without a .git dir
+present) still resolves APP_VERSION to None — silently, no crash.
 """
 from __future__ import annotations
 
