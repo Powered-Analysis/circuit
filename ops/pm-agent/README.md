@@ -77,5 +77,14 @@ fly secrets set --stage -a circuit-pm SOME_TOKEN=...
 fly machine update <machine-id> -a circuit-pm --skip-start --yes
 ```
 
+Both steps are required: a staged value the machine hasn't been updated past
+is invisible to it, and `fly secrets list` shows everything as "Staged"
+regardless (there's no release for them to deploy into), so that status line
+can't tell you what the machine actually holds. If GitHub answers a
+fetch/push with "Invalid username or token", the machine is presenting a
+stale or mangled value — re-stage the current token and update again. Most
+GitHub PATs here also live as GHA secrets; rotate them everywhere the secrets
+map in `docs/team/ops.md` says they live, not just on Fly.
+
 See `docs/team/ops.md` for the full secrets map, recovery playbook, and cost
 notes.
