@@ -1,0 +1,33 @@
+name: PM issue relay
+
+# Receives a repository_dispatch from circuit-prds's pm-revise.yml (triage
+# job) and files the issue here. circuit-prds only holds CIRCUIT_WRITE_TOKEN
+# (Contents:W on this repo) so it can raise the dispatch, not file the issue
+# itself — that write happens here, on CIRCUIT_AUTHOR_TOKEN, which already
+# has issues:write on circuit.
+
+on:
+  repository_dispatch:
+    types: [conformance-issue]
+
+permissions:
+  contents: read
+
+jobs:
+  file-issue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create conformance issue
+        env:
+          GH_TOKEN: ${{ secrets.CIRCUIT_AUTHOR_TOKEN }}
+          TITLE: ${{ github.event.client_payload.title }}
+          BODY: ${{ github.event.client_payload.body }}
+        run: |
+          if [ -z "$TITLE" ]; then
+            echo "No client_payload.title in dispatch — nothing to file."
+            exit 1
+          fi
+          gh issue create --repo Powered-Analysis/circuit \
+            --title "$TITLE" \
+            --body "$BODY" \
+            --label conformance
