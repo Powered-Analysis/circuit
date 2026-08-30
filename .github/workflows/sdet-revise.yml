@@ -5,6 +5,8 @@ on:
     types: [submitted]
   issue_comment:
     types: [created]
+  issues:
+    types: [opened]
 
 concurrency:
   group: sdet-revise-${{ github.event.pull_request.number || github.event.issue.number }}
@@ -113,3 +115,56 @@ jobs:
             and reference it back in your response; that is how this team hands work
             across roles. Re-run the suite, then end with a feedback → commit/issue
             map posted as a PR comment.
+
+  triage:
+    if: >
+      (github.event_name == 'issues' &&
+       github.event.action == 'opened' &&
+       github.event.issue.user.login == 'nickybell') ||
+      (github.event_name == 'issue_comment' &&
+       github.event.comment.user.login == 'nickybell' &&
+       github.event.issue.pull_request == null &&
+       github.event.issue.state == 'open')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Init circuit-prds submodule
+        env:
+          CIRCUIT_READ_TOKEN: ${{ secrets.CIRCUIT_READ_TOKEN }}
+        run: |
+          git config submodule.refs/circuit-prds.url "https://x-access-token:${CIRCUIT_READ_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
+          git submodule update --init --recursive refs/circuit-prds
+
+      # Deliberately kept on CIRCUIT_REVISER_TOKEN (PRs:read, not write) even
+      # here, unlike the eng triage job — the SDET's no-new-PR boundary is a
+      # token-scope guarantee, not a prompt instruction, and issue triage
+      # doesn't get an exception. If a standalone issue needs a new test
+      # suite, that's adv-tests.yml's job (CIRCUIT_AUTHOR_TOKEN), not this one.
+      - name: Run SDET (issue response)
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 45 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          prompt: |
+            You are the adversarial test engineer responding to a standalone
+            GitHub issue #${{ github.event.issue.number }} on circuit. This
+            is an issue thread, not a PR conversation — there is no branch to
+            rebase and no existing commits to answer for. Read
+            docs/team/sdet.md in full and follow it, including its
+            independence rules. Read the issue body and every comment on it,
+            then act according to your role: reply with an answer, or if the
+            issue calls for a change to tests on an *existing* advtest/*
+            branch, push that change there directly. Your token cannot open
+            pull requests at all here — if the issue needs a brand-new test
+            suite (no existing advtest/* branch to push to), or implies a
+            real bug or spec change, say so in your reply and note that it's
+            for adv-tests.yml, the engineer, or PM to pick up; do not attempt
+            to open a PR. You may NOT revise production code. End by posting
+            a comment on this issue summarizing what you did, or explaining
+            why no action was taken.
