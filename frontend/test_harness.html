@@ -116,6 +116,17 @@
     let chatEventSource = null;
     let currentAssistantMsg = null;
 
+    // Canonical rejection copy lives here (UI-side), keyed by rejection_type, per PRD 4a Step 2b —
+    // the context reviewer emits only the type, never the user-facing string. Keep verbatim.
+    const REJECTION_COPY = {
+      raw_data: "This looks like raw data rather than an analysis. Paste the AI's written interpretation or conclusions — not the underlying numbers — and we'll review it.",
+      conversational_prompt: "This looks like a question or request, not a finished analysis. Run it in your AI tool first, then paste the results here and we'll review them.",
+      non_analytical: "This doesn't appear to contain an analytical interpretation. Circuit reviews conclusions drawn from data — paste your analysis results and we'll take a look.",
+      incoherent: "We couldn't quite make sense of this submission. Double-check that your full analysis pasted correctly, then resubmit.",
+      not_english: "Circuit currently reviews analyses in English only. Paste an English-language version and we'll review it.",
+      other: "This doesn't look like an analysis Circuit can review yet. Paste the AI's written conclusions or interpretation of your data and we'll take a look.",
+    };
+
     function logEvent(eventName, data) {
       const el = document.getElementById('sse-log');
       const line = document.createElement('div');
@@ -185,7 +196,8 @@
           : `Critique review ${critiquePct}% complete`;
         setProgress(data.step, data.total, label);
       } else if (name === 'context_rejected') {
-        document.getElementById('progress-label').textContent = '✗ ' + data.message;
+        const copy = REJECTION_COPY[data.rejection_type] || data.message;
+        document.getElementById('progress-label').textContent = '✗ ' + copy;
         document.getElementById('progress-bar').style.background = '#ef4444';
       } else if (name === 'review_failed') {
         document.getElementById('progress-label').textContent = '✗ ' + data.message;
