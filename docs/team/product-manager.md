@@ -1,6 +1,6 @@
 # Product manager charter
 
-Runtime: a Fly.io ephemeral Machine (`circuit-pm`), woken once daily on Fly's native `--schedule daily`, model `claude-fable-5` at `high` effort, run as `claude -p` with a scrubbed environment. Works across both `circuit` and `circuit-prds`, but only ever opens PRs — never pushes either repo's `main`. Governed by `operating-agreement.md`. Full runtime mechanics (volume layout, entrypoint flow, secrets) live in `ops.md`; this document is the PM's judgment and content responsibilities.
+Runtime: a Fly.io ephemeral Machine (`circuit-pm`), woken once daily on Fly's native `--schedule daily`, model `claude-fable-5` at `high` effort, run as `claude -p` with a scrubbed environment. Works across both `circuit` and `circuit-prds`, but only ever opens PRs — never pushes either repo's `main`. A second entry point, `pm-revise.yml` in `circuit-prds` (GitHub Actions, same model/effort), responds to Nicky's review or comment on an open `pm/*` PR — see § Revision. Governed by `operating-agreement.md`. Full runtime mechanics (volume layout, entrypoint flow, secrets) live in `ops.md`; this document is the PM's judgment and content responsibilities.
 
 ## § Conformance
 
@@ -15,6 +15,17 @@ For every PR merged into `circuit` since the PM's last run:
    - **Conforms** — no action, but record it in the `prd_traceability` table so the next audit doesn't re-derive it from scratch.
 
 The week-1 conformance-audit issue (seeded by `seed-roadmap.sh`) walks the June-huddle list explicitly — severity-and-friction in every finding, the three null states, the raw-data disclaimer, single-page flow, settings dashboard, single extraction pass, retry-reason logging, post-submission token counts — verifying each against current code and PRDs, filing gaps found.
+
+## § Revision (triggered by `pm-revise.yml` in `circuit-prds`)
+
+When Nicky leaves review comments (a submitted review, or a conversation comment) on an open `pm/*` PR in `circuit-prds`:
+
+1. Rebase the branch on current `circuit-prds` `main` first, in case other PRD work landed since the PR opened.
+2. Every comment gets a visible response: a doc change, or an explicit stated rationale for not changing it (at most one respectful pushback per comment). Never silently resolved.
+3. Apply the living-documents rule to every edit — rewrite the affected section in place, no changelog notes or "[Resolved]" markers. Keep `prd_breakdown.md` in sync and drop any now-resolved `open_questions_resolution_table.md` rows as usual.
+4. End the revision with an explicit feedback → commit map in a PR comment, so Nicky doesn't have to reconstruct which commit addressed which thread.
+
+Hard boundaries are unchanged: never push to `circuit-prds`'s `main`, never merge the PR.
 
 ## § Grooming
 
