@@ -12,7 +12,11 @@ DB="${DATA_DIR}/state.sqlite"
 OUT_DIR="$(mktemp -d)/team-output"
 export OUT_DIR
 export GH_REPO="Powered-Analysis/circuit"
-export GH_TOKEN="${CIRCUIT_READ_TOKEN:?CIRCUIT_READ_TOKEN not set}"
+# The PM tier's circuit-side credential for this whole run: clone/fetch
+# (Contents read), gather-pm-context.sh's gh reads (Issues/PRs/Actions), and
+# later the scrubbed Claude env itself. Push-less by design; circuit-prds ops
+# ride CIRCUIT_PRDS_WRITE_TOKEN instead.
+export GH_TOKEN="${PM_GROOMING_TOKEN:?PM_GROOMING_TOKEN not set}"
 CIRCUIT_PRDS_WRITE_TOKEN="${CIRCUIT_PRDS_WRITE_TOKEN:?CIRCUIT_PRDS_WRITE_TOKEN not set}"
 
 # System-wide (not --global, which is root-only) so both root's routine git
@@ -39,20 +43,25 @@ mkdir -p "$REPOS_DIR" "$OUT_DIR"
 sqlite3 "$DB" < /app/bin/state.sql
 
 # --- 1. Fetch repos -----------------------------------------------------
+# Tokens are passed per-command and never persisted: origin stays a tokenless
+# URL on the /data volume, so the Claude process (which can read these clones)
+# never finds a credential in .git/config, and a rotated PAT can't go stale
+# inside a persisted remote URL.
 for repo in circuit circuit-prds; do
   dir="${REPOS_DIR}/${repo}"
+  case "$repo" in
+    circuit)      fetch_token="$GH_TOKEN" ;;                 # PM grooming: Contents read
+    circuit-prds) fetch_token="$CIRCUIT_PRDS_WRITE_TOKEN" ;; # also step 6's push credential
+  esac
+  auth_url="https://x-access-token:${fetch_token}@github.com/Powered-Analysis/${repo}.git"
   if [ -d "$dir/.git" ]; then
-    # Re-embed the CURRENT token every run: /data persists across boots, so
-    # origin's URL otherwise keeps whatever token was live at first-clone
-    # time - a rotated/expired PAT then fails every fetch with "Invalid
-    # username or token" even though the Fly secret is correct.
-    git -C "$dir" remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/Powered-Analysis/${repo}.git"
-    git -C "$dir" fetch --prune origin
+    git -C "$dir" fetch --prune "$auth_url" '+refs/heads/main:refs/remotes/origin/main'
     git -C "$dir" checkout main
     git -C "$dir" reset --hard origin/main
   else
-    git clone "https://x-access-token:${GH_TOKEN}@github.com/Powered-Analysis/${repo}.git" "$dir"
+    git clone "$auth_url" "$dir"
   fi
+  git -C "$dir" remote set-url origin "https://github.com/Powered-Analysis/${repo}.git"
 done
 cd "${REPOS_DIR}/circuit"
 
@@ -77,15 +86,12 @@ sqlite3 -json "$DB" "SELECT * FROM prompt_reviews WHERE status != 'landed' ORDER
 cp /app/bin/state.sql "${OUT_DIR}/ledger-schema.sql"
 
 # --- 5. Run the PM agent (scrubbed env - only auth + repo paths visible) --
-# GH_TOKEN inside Claude's own env is PM_GROOMING_TOKEN, NOT the broad
-# CIRCUIT_READ_TOKEN used above for repo clones/fetch, nor CIRCUIT_PRDS_WRITE_TOKEN
-# used below for the PRD-PR push - a separate, narrowly-scoped fine-grained PAT (circuit repo
-# only: Issues read/write, Pull requests read) provisioned specifically for
-# the PM's live `gh` grooming calls, since Claude's process here reads
-# untrusted external content (PR diffs, Slack replies) and shouldn't hold
-# push-scoped credentials to either repo. See docs/team/ops.md.
-PM_GROOMING_TOKEN="${PM_GROOMING_TOKEN:?PM_GROOMING_TOKEN not set}" \
-GH_REPO="$GH_REPO" \
+# GH_TOKEN inside Claude's own env is PM_GROOMING_TOKEN - the same push-less,
+# circuit-scoped PAT the wrapper used above (Issues read/write; Contents/Pull
+# requests/Actions read). Claude's process here reads untrusted external
+# content (PR diffs, Slack replies), so the one push-scoped credential on
+# this machine (CIRCUIT_PRDS_WRITE_TOKEN) stays out of its env, confined to
+# step 1's fetch and step 6's PR push. See docs/team/ops.md.
 CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:?CLAUDE_CODE_OAUTH_TOKEN not set}" \
   true
 # bypassPermissions refuses to run as root, so this specific invocation
@@ -101,7 +107,7 @@ runuser -u pmuser -- \
   env -i \
     PATH="$PATH" HOME="/home/pmuser" \
     CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" \
-    GH_TOKEN="$PM_GROOMING_TOKEN" GH_REPO="$GH_REPO" \
+    GH_TOKEN="$GH_TOKEN" GH_REPO="$GH_REPO" \
     OUT_DIR="$OUT_DIR" PRD_REPO_PATH="$PRD_REPO_PATH" \
     claude -p --model claude-fable-5 --effort high \
     --disallowedTools "Bash(curl *)" \

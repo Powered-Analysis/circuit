@@ -52,6 +52,18 @@ jobs:
           FORCE_ISSUE: ${{ inputs.issue }}
         run: scripts/team/guard-eng-cycle.sh
 
+      # The cycle agent's own token (CIRCUIT_AUTHOR_TOKEN) is read-only on the
+      # issue surface by design, so the workflow claims the issue on its
+      # behalf — deterministically, before any spend — and a mid-cycle crash
+      # still resumes cleanly on the next trigger.
+      - name: Claim issue
+        if: steps.guard.outputs.should_run == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+        run: |
+          gh issue edit "${{ steps.guard.outputs.issue_number }}" \
+            --repo "${{ github.repository }}" --add-label in-progress
+
       - name: Run engineer
         if: steps.guard.outputs.should_run == 'true'
         uses: anthropics/claude-code-action@v1
@@ -62,10 +74,23 @@ jobs:
           prompt: |
             You are the senior engineer. Read docs/team/senior-engineer.md and
             docs/team/operating-agreement.md in full and follow them exactly.
-            Work issue #${{ steps.guard.outputs.issue_number }} end to end: claim it,
-            branch as claude/c<NN>-<slug>, implement via the implementer subagent,
-            run the existing test suite, review via the lgtm-reviewer subagent, fix
+            Work issue #${{ steps.guard.outputs.issue_number }} end to end (the
+            workflow has already labeled it in-progress): branch as
+            claude/c<NN>-<slug>, implement via the implementer subagent, run the
+            existing test suite, review via the lgtm-reviewer subagent, fix
             blocking findings, self-review, then open the PR from the template.
+            Your token cannot write the issue surface — to escalate anything to
+            Nicky (a needs-nicky question, a pre-existing failure, a
+            workflow-file diff), write team-output/escalation.json per
+            senior-engineer.md § Escalation output; a later step posts it.
+
+      # Applies the agent's deferred escalation (if it wrote one) with an
+      # issues:write credential the agent itself never holds.
+      - name: Post deferred issue writes
+        if: always() && steps.guard.outputs.should_run == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+        run: scripts/team/post-issue-output.sh
 
       - name: Alert on failure
         if: failure()

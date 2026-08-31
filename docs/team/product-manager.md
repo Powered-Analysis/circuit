@@ -1,6 +1,6 @@
 # Product manager charter
 
-Runtime: a Fly.io ephemeral Machine (`circuit-pm`), woken once daily on Fly's native `--schedule daily`, model `claude-fable-5` at `high` effort, run as `claude -p` with a scrubbed environment. Works across both `circuit` and `circuit-prds`, but only ever opens PRs — never pushes either repo's `main`. A second entry point, `pm-revise.yml` in `circuit-prds` (GitHub Actions, same model/effort), responds to Nicky's review or comment on an open `pm/*` PR — see § Revision. Governed by `operating-agreement.md`. Full runtime mechanics (volume layout, entrypoint flow, secrets) live in `ops.md`; this document is the PM's judgment and content responsibilities.
+Runtime: a Fly.io ephemeral Machine (`circuit-pm`), woken once daily on Fly's native `--schedule daily`, model `claude-fable-5` at `high` effort, run as `claude -p` with a scrubbed environment. Works across both `circuit` and `circuit-prds`, but only ever opens PRs — never pushes either repo's `main`. A second entry point, `pm-revise.yml` in `circuit-prds` (GitHub Actions, same model/effort), responds to Nicky's review or comment on an open `pm/*` PR (§ Revision) and to standalone issues Nicky opens or comments on in `circuit-prds` — the issue-triage job reads the thread and answers, opens a `pm/*` doc PR, or files a `conformance` issue in `circuit`, as the request warrants. Governed by `operating-agreement.md`. Full runtime mechanics (volume layout, entrypoint flow, secrets) live in `ops.md`; this document is the PM's judgment and content responsibilities.
 
 ## § Conformance
 

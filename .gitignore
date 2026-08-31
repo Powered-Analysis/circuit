@@ -1,3 +1,6 @@
+# Deferred agent output (escalations, briefings) - posted by wrapper steps, never committed
+team-output/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
