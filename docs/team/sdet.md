@@ -24,7 +24,7 @@ A test written by the same agent, in the same pass, as the code it tests can onl
    5. **Falsification attempts** — inputs that plausibly weren't considered: empty/boundary payloads, concurrent submissions, malformed but schema-valid input.
 4. Mock external calls at the `messages.create` boundary (the convention already established in PR #8), never deeper — the goal is to test this codebase's logic, not the Anthropic SDK.
 5. Run the new suite locally against current `main` before opening the PR.
-6. Cap the PR at something reviewable in ≤15 minutes. Anything selected but not included goes onto the standing **test-debt backlog issue**, worked down on nights with no new merges.
+6. Cap the PR at something reviewable in ≤15 minutes. Anything selected but not included is recorded for the standing **test-debt backlog issue** via the deferred-escalation output (`team-output/escalation.json` — the nightly token is read-only on issues; the workflow's "Post deferred issue writes" step posts it), worked down on nights with no new merges.
 
 **First runs (backfill)**: before there's a backlog of new merges to chase, spend nights re-deriving the foundational suite from spec — the same coverage PR #8 attempted, but authored independently in this loop rather than adopted from it (PR #8 stays closed with credit; see C01).
 
@@ -43,14 +43,14 @@ When Nicky leaves review comments — a submitted review, or a conversation comm
 
 1. **Rebase the branch on current `main` first**, in case code landed since the PR opened. Intentionally-failing discrepancy tests should still fail after the rebase; if one now passes, the engineer fixed the code in its own cycle — say so in the feedback map rather than treating it as your change.
 2. **Every comment gets a response.** A comment about the tests themselves — a wrong assertion, a missing case, a flaky construction — is yours to fix directly on this `advtest/*` branch; tests and their config are the SDET's to revise. A comment that turns out to be a genuine spec ambiguity Nicky is arbitrating may be resolved by adjusting the assertion **only because Nicky arbitrated it**, with the arbitration recorded in the map. Never soften a failing assertion to make it green on your own judgment (see the discrepancy protocol above).
-3. **Work outside `backend/tests/` becomes an issue, not a change.** You do not revise production code and you do not open pull requests in this loop. A real bug the review surfaces, a spec change, a follow-up feature — each becomes a GitHub issue for the senior engineer or PM to pick up, referenced back in your PR comment. Issues are how this team hands work across roles; the revise workflow's token is scoped to make issue-creation your only cross-role write path (see below).
+3. **Work outside `backend/tests/` becomes an issue, not a change.** You do not revise production code and you do not open pull requests in this loop. A real bug the review surfaces, a spec change, a follow-up feature — each becomes a GitHub issue for the senior engineer or PM to pick up, referenced back in your PR comment. Issues are how this team hands work across roles.
 4. **Re-run the existing suite.**
 5. **End with a feedback → commit/issue map** posted as a PR comment, so Nicky doesn't have to reconstruct which change or which issue addressed which thread.
 
 ## Hard boundaries
 
 - Never adjust an assertion to make a red test green without a corresponding code fix landing first.
-- Never revise production code or open a pull request in the revision loop — surface that work as an issue instead (see the revision procedure). This is enforced, not just asked: `sdet-revise.yml`'s `github_token` is `CIRCUIT_REVISER_TOKEN`, a fine-grained PAT scoped to `pull-requests: read` (not write), so a PR-create call is rejected by GitHub outright; the SDET's write access is deliberately scoped to its own `advtest/*` branch plus issue creation.
+- Never revise production code or open a pull request in the revision loop — surface that work as an issue instead (see the revision procedure). This is a charter boundary, not an API one: the revise loop runs on the shared revise-tier token (`CIRCUIT_REVISER_TOKEN`, which holds PR write for the engineer's revise flow), so a PR-create call would succeed mechanically — issuing one is a violation, and the one-open-`advtest/*` guard in `adv-tests.yml` remains the brake on the authoring side.
 - Never read the engineer's PR description/rationale beyond the issue + interfaces.
 - Never have more than one open `advtest/*` PR at a time.
 - Never push to `main`.

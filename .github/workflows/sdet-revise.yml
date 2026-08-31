@@ -5,27 +5,23 @@ on:
     types: [submitted]
   issue_comment:
     types: [created]
+  issues:
+    types: [opened]
 
 concurrency:
   group: sdet-revise-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: false
 
-# The SDET revise loop runs with deliberately narrower privileges than the
-# senior engineer's eng-revise. The SDET may revise its own tests and talk to
-# the rest of the team, but it may NOT rewrite the product or open PRs. The
-# workflow-scoped GITHUB_TOKEN below is read-only across the board — none of
-# the SDET's actual writes (commits to advtest/*, issues, PR comments) ride
-# it. Those come from CIRCUIT_REVISER_TOKEN, the fine-grained PAT passed as
-# this step's `github_token`, which is scoped to:
-#   contents: write        -> commit & push test revisions to its own advtest/* branch
-#   issues: write           -> open issues for the engineer/PM, and post PR conversation
-#                              comments (a PR comment is an issue comment under the hood)
-#   pull-requests: read     -> read the triggering review/comment + PR context, but NOT
-#                              write: creating or modifying a PR needs pull-requests:
-#                              write, so GitHub rejects it at the API. This is the
-#                              enforcement of "the SDET communicates via Issues, it does
-#                              not open non-test PRs" - a token scope, not a tool
-#                              blocklist that a new tool surface could slip past.
+# The workflow-scoped GITHUB_TOKEN below is read-only across the board — none
+# of the SDET's actual writes (commits to advtest/*, issues, PR comments) ride
+# it. Those come from CIRCUIT_REVISER_TOKEN, the shared revise-tier PAT
+# (contents/issues/pull-requests write on circuit), which both revise agents
+# use: the revise tier is the one that talks to Nicky across all three
+# surfaces. That shared tier means the SDET's "never revise production code,
+# never open PRs in this loop" boundary is enforced by charter (sdet.md) and
+# by Nicky's review — a PR-create call would no longer fail at the API the way
+# it did when this token was pull-requests:read. The one-open-advtest-PR guard
+# in adv-tests.yml still brakes runaway PR creation on the authoring side.
 permissions:
   contents: read
   pull-requests: read
@@ -113,3 +109,55 @@ jobs:
             and reference it back in your response; that is how this team hands work
             across roles. Re-run the suite, then end with a feedback → commit/issue
             map posted as a PR comment.
+
+  # Standalone issues labeled `tests` — the SDET's slice of the issue surface.
+  # Unlabeled issues go to eng-revise.yml's triage job instead.
+  triage:
+    if: >
+      (github.event_name == 'issues' &&
+       github.event.action == 'opened' &&
+       github.event.issue.user.login == 'nickybell' &&
+       contains(github.event.issue.labels.*.name, 'tests')) ||
+      (github.event_name == 'issue_comment' &&
+       github.event.comment.user.login == 'nickybell' &&
+       github.event.issue.pull_request == null &&
+       github.event.issue.state == 'open' &&
+       contains(github.event.issue.labels.*.name, 'tests'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Init circuit-prds submodule
+        env:
+          CIRCUIT_READ_TOKEN: ${{ secrets.CIRCUIT_READ_TOKEN }}
+        run: |
+          git config submodule.refs/circuit-prds.url "https://x-access-token:${CIRCUIT_READ_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
+          git submodule update --init --recursive refs/circuit-prds
+
+      - name: Run SDET (issue response)
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 45 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          prompt: |
+            You are the adversarial test engineer responding to a standalone
+            GitHub issue #${{ github.event.issue.number }} on circuit. This
+            is an issue thread, not a PR conversation — there is no branch to
+            rebase and no existing commits to answer for. Read
+            docs/team/sdet.md in full and follow it, including its
+            independence rules. Read the issue body and every comment on it,
+            then act according to your role: reply with an answer, or if the
+            issue calls for a change to tests on an *existing* advtest/*
+            branch, push that change there directly. You may NOT revise
+            production code and you may NOT open pull requests in this loop —
+            that is a charter boundary, not a tool limitation. If the issue
+            needs a brand-new test suite (no existing advtest/* branch to
+            push to), or implies a real bug or spec change, say so in your
+            reply and note that it's for adv-tests.yml, the engineer, or the
+            PM to pick up. End by posting a comment on this issue summarizing
+            what you did, or explaining why no action was taken.

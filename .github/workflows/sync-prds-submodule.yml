@@ -1,8 +1,13 @@
 name: Sync circuit-prds submodule
 
+# Polls hourly instead of receiving a repository_dispatch from circuit-prds:
+# the old notify-circuit.yml over there needed CIRCUIT_WRITE_TOKEN (a
+# Contents-write PAT on this repo) just to raise the ping, which was the
+# broadest credential in the system relative to what it did. An hourly no-op
+# check costs seconds of CI and lets that token not exist at all.
 on:
-  repository_dispatch:
-    types: [prds-updated]
+  schedule:
+    - cron: "20 * * * *"
   workflow_dispatch: {}
 
 permissions:

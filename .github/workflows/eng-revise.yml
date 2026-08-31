@@ -5,6 +5,8 @@ on:
     types: [submitted]
   issue_comment:
     types: [created]
+  issues:
+    types: [opened]
 
 concurrency:
   group: eng-revise-${{ github.event.pull_request.number || github.event.issue.number }}
@@ -85,3 +87,53 @@ jobs:
             comment with a code change or a stated reason, re-run the existing
             test suite, and end with a feedback-to-commit map. Never touch
             anything under backend/tests/.
+
+  # Standalone issues (not PR conversations). Routed to the engineer unless
+  # labeled `tests`, which sdet-revise.yml's triage job handles instead. Runs
+  # on the revise-tier token like the job above — the revise tier is the one
+  # that talks to Nicky on the issue surface, and its PR write access means a
+  # code-change response can open a claude/* PR directly.
+  triage:
+    if: >
+      (github.event_name == 'issues' &&
+       github.event.action == 'opened' &&
+       github.event.issue.user.login == 'nickybell' &&
+       !contains(github.event.issue.labels.*.name, 'tests')) ||
+      (github.event_name == 'issue_comment' &&
+       github.event.comment.user.login == 'nickybell' &&
+       github.event.issue.pull_request == null &&
+       github.event.issue.state == 'open' &&
+       !contains(github.event.issue.labels.*.name, 'tests'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Init circuit-prds submodule
+        env:
+          CIRCUIT_READ_TOKEN: ${{ secrets.CIRCUIT_READ_TOKEN }}
+        run: |
+          git config submodule.refs/circuit-prds.url "https://x-access-token:${CIRCUIT_READ_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
+          git submodule update --init --recursive refs/circuit-prds
+
+      - name: Run engineer (issue response)
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 60 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          prompt: |
+            You are the senior engineer responding to a standalone GitHub
+            issue #${{ github.event.issue.number }} on circuit. This is an
+            issue thread, not a PR conversation — there is no branch to
+            rebase and no existing commits to answer for. Read
+            docs/team/senior-engineer.md in full and follow it. Read the
+            issue body and every comment on it, then act according to your
+            role: reply with an answer, or if the issue calls for a code
+            change, open a claude/* PR implementing it and reference this
+            issue from the PR. Never touch anything under backend/tests/. End
+            by posting a comment on this issue summarizing what you did, or
+            explaining why no action was taken.

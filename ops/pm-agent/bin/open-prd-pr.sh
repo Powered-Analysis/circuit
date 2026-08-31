@@ -25,9 +25,9 @@ git checkout -b "$branch"
 git add -A
 git -c user.name="circuit-pm[bot]" -c user.email="circuit-pm@users.noreply.github.com" \
   commit -m "docs: ${TITLE}"
-# origin's embedded credential is CIRCUIT_READ_TOKEN (set at clone time by
-# entrypoint.sh step 1) and cannot push - push via an explicit URL carrying
-# the write-tier GH_TOKEN instead of relying on origin's remote.
+# origin is deliberately tokenless (entrypoint.sh step 1 scrubs credentials
+# from the persisted remote URL) - push via an explicit URL carrying the
+# write-tier GH_TOKEN.
 git push "https://x-access-token:${GH_TOKEN:?set GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${branch}"
 
 gh pr create --repo "$REPO" --base main --head "$branch" --title "$TITLE" --body-file "$BODY_FILE"

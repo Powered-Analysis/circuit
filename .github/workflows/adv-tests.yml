@@ -74,8 +74,18 @@ jobs:
             against current main, that is a spec-vs-code finding — keep the test
             failing and document the discrepancy, never weaken it. Open one PR
             from branch advtest/<date> labeled tests, capped at something
-            reviewable in 15 minutes; put any overflow onto the test-debt backlog
-            issue instead of cramming it in.
+            reviewable in 15 minutes. Your token cannot write the issue surface —
+            record any overflow destined for the test-debt backlog issue by
+            writing team-output/escalation.json (see sdet.md); a later step
+            posts it for you.
+
+      # Applies the agent's deferred escalation (if it wrote one) with an
+      # issues:write credential the agent itself never holds.
+      - name: Post deferred issue writes
+        if: always() && steps.guard.outputs.should_run == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+        run: scripts/team/post-issue-output.sh
 
       - name: Alert on failure
         if: failure()
