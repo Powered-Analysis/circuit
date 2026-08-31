@@ -57,6 +57,7 @@ The backend implements a **three-phase review lifecycle**, orchestrated by `app/
 - Models are Pydantic and centralized: `app/models/input.py` (submission/attachment + Gate 1 limits) and `app/models/output.py` (findings, reviewer results, enums, assembled report). Enum values here must stay in sync with the enum types in `schema.sql`.
 - To add or change a reviewer's behavior, you almost always only touch its system prompt (scope, severity calibration, not-fixable rule) — the plumbing lives in the base class.
 - The code is heavily annotated with `PRD N` markers; consult the matching spec in `refs/circuit-prds/` before changing gating rules, severity/verdict logic, or reviewer scope.
+- `scripts/team/*.sh` are invoked directly (e.g. `scripts/team/post-issue-output.sh`) by `eng-cycle.yml` and `adv-tests.yml`, so they must be committed with the executable bit set (mode `100755`). This has broken the engineer-cycle GHA more than once when a script got re-added/edited and lost its exec bit — if a workflow fails with "Permission denied" on one of these scripts, check `git ls-files -s scripts/team/<script>.sh` and fix with `git update-index --chmod=+x scripts/team/<script>.sh` before digging further.
 
 ## PRD reference (`refs/circuit-prds`)
 
