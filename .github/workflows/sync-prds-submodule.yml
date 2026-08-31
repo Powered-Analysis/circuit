@@ -1,13 +1,13 @@
 name: Sync circuit-prds submodule
 
-# Polls hourly instead of receiving a repository_dispatch from circuit-prds:
-# the old notify-circuit.yml over there needed CIRCUIT_WRITE_TOKEN (a
-# Contents-write PAT on this repo) just to raise the ping, which was the
-# broadest credential in the system relative to what it did. An hourly no-op
-# check costs seconds of CI and lets that token not exist at all.
+# Event-driven: the moment circuit-prds/main moves, its notify-circuit.yml
+# fires this workflow_dispatch via `gh workflow run`, riding
+# CIRCUIT_DISPATCH_TOKEN - an Actions-write-only PAT on this repo that can
+# trigger workflow runs but cannot touch code, issues, or PRs. (Its
+# predecessor CIRCUIT_WRITE_TOKEN held Contents write only because the old
+# repository_dispatch mechanism demands it; workflow_dispatch doesn't.)
+# The same trigger doubles as the manual entry point.
 on:
-  schedule:
-    - cron: "20 * * * *"
   workflow_dispatch: {}
 
 permissions:
