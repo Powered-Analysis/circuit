@@ -11,7 +11,7 @@ git clone --recurse-submodules https://github.com/Powered-Analysis/circuit.git
 git submodule update --init --recursive
 ```
 
-The submodule SHA advances automatically: a GitHub Actions workflow (`sync-prds-submodule.yml`) polls hourly and commits a bump to `main` whenever `circuit-prds/main` has changed. Run `git config --local submodule.recurse true` once so `git pull` keeps the local checkout in sync too.
+The submodule SHA advances automatically: the moment `circuit-prds/main` moves, a workflow there (`notify-circuit.yml`) pings `sync-prds-submodule.yml` here, which commits the bump to `main`. Run `git config --local submodule.recurse true` once so `git pull` keeps the local checkout in sync too.
 
 ## Why Circuit Exists
 
@@ -35,7 +35,7 @@ Circuit is built by a small team of AI agents coordinated across two repos — [
 Two principles govern permissions:
 
 1. **Workflow-level `permissions:` blocks are read-only.** Every write a workflow performs rides a fine-grained PAT (owned by the `SandroBOTicelli` machine account) injected into the specific step that needs it.
-2. **Tokens are DRY.** One PAT per distinct permission shape — five in total. `docs/team/ops.md` holds the authoritative secrets map.
+2. **Tokens are DRY.** One PAT per distinct permission shape — six in total. `docs/team/ops.md` holds the authoritative secrets map.
 
 ```mermaid
 flowchart LR
