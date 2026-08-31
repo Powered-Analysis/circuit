@@ -381,6 +381,7 @@ async def dispatch(
         "finding_count": report.finding_count,
         "highest_severity": report.highest_severity.value if report.highest_severity else None,
         "unavailable_categories": [u.model_dump() for u in report.unavailable_categories],
+        "inconclusive_categories": [c.value for c in report.inconclusive_categories],
         "report": {
             "findings_by_category": {
                 cat: [f.model_dump() for f in findings]
@@ -388,4 +389,5 @@ async def dispatch(
             }
         },
         "permalink": report.permalink,
+        "disclaimer": report.disclaimer,
     })
