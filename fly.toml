@@ -1,0 +1,35 @@
+# Circuit backend — staging app.
+# See docs/engineering/deploy-runbook.md for one-time provisioning
+# (fly apps create / fly secrets set) and refs/circuit-prds
+# v1/technical_architecture_spec.md § "Hosting and Deployment" for the
+# rationale behind every value below.
+app = "circuit-staging"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus     = 1
+  memory   = "512mb"
+
+[http_service]
+  internal_port       = 8080
+  auto_stop_machines  = "off"    # never suspend/stop on idle — run perpetually
+  auto_start_machines = false
+  min_machines_running = 1
+  # No [[mounts]] block → no persistent Volume. All durable state lives in
+  # Supabase; the Machine's rootfs is disposable (see spec § v1 Machine Specification).
+
+  [[http_service.checks]]
+    grace_period  = "10s"
+    interval      = "15s"
+    timeout       = "5s"
+    method        = "GET"
+    path          = "/health"
+
+[deploy]
+  # A single Machine has no HA in v1 (spec: "No high availability in v1") —
+  # a rolling strategy assumes a second Machine to roll onto, which we don't have.
+  strategy = "immediate"
