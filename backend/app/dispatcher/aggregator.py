@@ -36,7 +36,12 @@ _SEVERITY_RANK = {Severity.critical: 0, Severity.standard: 1}
 
 
 def _sort_findings(findings: list[Finding]) -> list[Finding]:
-    """PRD 3 Finding List sort: Severity descending, then Not Fixable first within a tier."""
+    """PRD 3 Finding List sort: Severity descending, then Not Fixable first within a tier.
+
+    Called per category (below), not over a merged list: PRD 3 defines the report as
+    "seven independently-sorted finding objects," not one aggregated object, so this is
+    the report's single authoritative sort — nothing re-sorts findings globally downstream.
+    """
     return sorted(findings, key=lambda f: (_SEVERITY_RANK[f.severity], not f.not_fixable))
 
 
