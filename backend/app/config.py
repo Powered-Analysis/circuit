@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     supabase_publishable_key: str = ""
     supabase_secret_key: str = ""
 
+    # Local-dev-only: skip Supabase token verification and use a fixed synthetic
+    # user (see app/auth.py). Defaults False so a forgotten env var never opens a
+    # hole in production.
+    auth_dev_bypass: bool = False
+
     # Reviewer config
     reviewer_model: str = "claude-opus-4-8"
     reviewer_timeout_seconds: int = 120

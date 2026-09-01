@@ -17,7 +17,7 @@ class RawAttachment(BaseModel):
 class RawSubmissionInput(BaseModel):
     """Parsed from the multipart HTTP request; passes Gate 1 before dispatch."""
     request_id: UUID = Field(default_factory=uuid4)
-    user_id: UUID | None = None  # None until Phase 3 auth
+    user_id: UUID | None = None  # populated from the authenticated Supabase user before dispatch (PRD 1)
     pasted_text: str | None = None
     attachments: list[RawAttachment] = []
     capture_source: str = "web_form"
