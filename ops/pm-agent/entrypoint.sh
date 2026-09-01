@@ -12,10 +12,12 @@ DB="${DATA_DIR}/state.sqlite"
 OUT_DIR="$(mktemp -d)/team-output"
 export OUT_DIR
 export GH_REPO="Powered-Analysis/circuit"
-# The PM tier's circuit-side credential for this whole run: clone/fetch
+# The PM tier's read/groom credential for this whole run: clone/fetch
 # (Contents read), gather-pm-context.sh's gh reads (Issues/PRs/Actions), and
-# later the scrubbed Claude env itself. Push-less by design; circuit-prds ops
-# ride CIRCUIT_PRDS_WRITE_TOKEN instead.
+# later the scrubbed Claude env itself. Now scoped to BOTH repos (same shape:
+# Issues read/write, Contents/PRs/Actions read) so Claude can read circuit-prds
+# PR threads in-process. Push-less by design; circuit-prds *writes* (branch
+# push, PR open) ride CIRCUIT_PRDS_WRITE_TOKEN instead.
 export GH_TOKEN="${PM_GROOMING_TOKEN:?PM_GROOMING_TOKEN not set}"
 CIRCUIT_PRDS_WRITE_TOKEN="${CIRCUIT_PRDS_WRITE_TOKEN:?CIRCUIT_PRDS_WRITE_TOKEN not set}"
 
@@ -86,9 +88,9 @@ sqlite3 -json "$DB" "SELECT * FROM prompt_reviews WHERE status != 'landed' ORDER
 cp /app/bin/state.sql "${OUT_DIR}/ledger-schema.sql"
 
 # --- 5. Run the PM agent (scrubbed env - only auth + repo paths visible) --
-# GH_TOKEN inside Claude's own env is PM_GROOMING_TOKEN - the same push-less,
-# circuit-scoped PAT the wrapper used above (Issues read/write; Contents/Pull
-# requests/Actions read). Claude's process here reads untrusted external
+# GH_TOKEN inside Claude's own env is PM_GROOMING_TOKEN - the same push-less
+# PAT the wrapper used above, scoped to both repos (Issues read/write;
+# Contents/Pull requests/Actions read on each; no push to either). Claude's process here reads untrusted external
 # content (PR diffs, Slack replies), so the one push-scoped credential on
 # this machine (CIRCUIT_PRDS_WRITE_TOKEN) stays out of its env, confined to
 # step 1's fetch and step 6's PR push. See docs/team/ops.md.
