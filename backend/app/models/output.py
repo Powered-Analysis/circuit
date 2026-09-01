@@ -141,6 +141,13 @@ class UnavailableCategory(BaseModel):
     reason: str  # "timeout" | "api_error" | "schema_error"
 
 
+RAW_DATA_DISCLAIMER = (
+    "Circuit does not yet analyze raw datasets. These results are limited to what can be "
+    "read from your analysis text and figures — treat them as a starting point, not a full "
+    "data audit."
+)
+
+
 class AssembledReport(BaseModel):
     request_id: UUID
     session_id: str
@@ -148,5 +155,7 @@ class AssembledReport(BaseModel):
     finding_count: int
     highest_severity: Severity | None
     findings_by_category: dict[str, list[Finding]]
+    inconclusive_categories: list[ReviewerCategory] = []
     unavailable_categories: list[UnavailableCategory]
     permalink: str
+    disclaimer: str = RAW_DATA_DISCLAIMER

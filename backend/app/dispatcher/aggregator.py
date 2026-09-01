@@ -32,6 +32,19 @@ def derive_verdict(findings: list[Finding]) -> Verdict:
     return Verdict.needs_revision
 
 
+_SEVERITY_RANK = {Severity.critical: 0, Severity.standard: 1}
+
+
+def _sort_findings(findings: list[Finding]) -> list[Finding]:
+    """PRD 3 Finding List sort: Severity descending, then Not Fixable first within a tier.
+
+    Called per category (below), not over a merged list: PRD 3 defines the report as
+    "seven independently-sorted finding objects," not one aggregated object, so this is
+    the report's single authoritative sort — nothing re-sorts findings globally downstream.
+    """
+    return sorted(findings, key=lambda f: (_SEVERITY_RANK[f.severity], not f.not_fixable))
+
+
 def assemble_report(
     request_id: UUID,
     session_id: str,
@@ -39,6 +52,7 @@ def assemble_report(
 ) -> AssembledReport:
     all_findings: list[Finding] = []
     findings_by_category: dict[str, list[Finding]] = {}
+    inconclusive: list[ReviewerCategory] = []
     unavailable: list[UnavailableCategory] = []
 
     terminal_failure_statuses = {ReviewerStatus.timeout, ReviewerStatus.api_error, ReviewerStatus.schema_error}
@@ -46,9 +60,12 @@ def assemble_report(
     for category, result in reviewer_results.items():
         if result.status in terminal_failure_statuses:
             unavailable.append(UnavailableCategory(category=category, reason=result.status.value))
+        elif result.status == ReviewerStatus.inconclusive:
+            inconclusive.append(category)
         elif result.findings:
-            findings_by_category[category.value] = result.findings
-            all_findings.extend(result.findings)
+            sorted_findings = _sort_findings(result.findings)
+            findings_by_category[category.value] = sorted_findings
+            all_findings.extend(sorted_findings)
         else:
             findings_by_category[category.value] = []
 
@@ -68,6 +85,7 @@ def assemble_report(
         finding_count=len(all_findings),
         highest_severity=highest,
         findings_by_category=findings_by_category,
+        inconclusive_categories=inconclusive,
         unavailable_categories=unavailable,
         permalink=f"/r/{request_id}",
     )

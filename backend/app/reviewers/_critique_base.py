@@ -42,8 +42,9 @@ OUTPUT_SCHEMA: dict = {
     "properties": {
         "findings": {"type": "array", "items": _FINDING_SCHEMA},
         "reasoning_summary": {"type": "string"},
+        "could_not_assess": {"type": "boolean"},
     },
-    "required": ["findings", "reasoning_summary"],
+    "required": ["findings", "reasoning_summary", "could_not_assess"],
     "additionalProperties": False,
 }
 
@@ -62,6 +63,13 @@ Write next_step as 1–2 sentences of brief, concrete guidance on how to address
 Write reasoning_summary to be substantive and specific to this submission: describe what you checked, \
 what evidence you considered, why you reached your conclusion. Reference specific phrases, metrics, \
 or values from the analysis. The chat agent uses this to answer user questions — write in plain English.
+
+COULD_NOT_ASSESS: Set could_not_assess=true, with an empty findings array, only when the analysis text \
+and provided context give you nothing to work with for this category — you genuinely cannot tell either \
+way whether it applies. This is different from a clean pass, where you assessed the category and found \
+nothing to flag — a clean pass is could_not_assess=false with an empty findings array. Not having the raw \
+dataset is NOT grounds for could_not_assess=true — that is a standing v1 limitation you handle finding by \
+finding, not an insufficient-information outcome. Never set could_not_assess=true alongside any findings.
 
 PRECISION OVER RECALL: When in doubt, return an empty findings array. A false positive erodes trust \
 faster than a missed finding the user never sees. Flag only when evidence is directly present in the text.\
@@ -240,9 +248,16 @@ class BaseCritiqueReviewer:
         tokens_in = response.usage.input_tokens if response.usage else None
         tokens_out = response.usage.output_tokens if response.usage else None
 
+        if findings:
+            status = ReviewerStatus.success
+        elif bool(payload.get("could_not_assess", False)):
+            status = ReviewerStatus.inconclusive
+        else:
+            status = ReviewerStatus.no_findings
+
         return ReviewerResult(
             category=self.category,
-            status=ReviewerStatus.success if findings else ReviewerStatus.no_findings,
+            status=status,
             findings=findings,
             reasoning_summary=reasoning_summary,
             started_at=started,
