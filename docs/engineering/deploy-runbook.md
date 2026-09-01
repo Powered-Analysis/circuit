@@ -26,13 +26,92 @@ and will fail to boot without `DATABASE_URL`.
 
 ```bash
 fly secrets set DATABASE_URL='<supabase-postgres-connection-string>' -a circuit-staging
-fly secrets set ANTHROPIC_API_KEY='<anthropic-api-key>' -a circuit-staging
 ```
 
 | Secret | Where the value comes from |
 |---|---|
 | `DATABASE_URL` | Supabase project → Settings → Database → Connection string (the pooled/session connection string for the staging Supabase project). Required — the app calls `asyncpg.create_pool` on startup and won't boot without it. |
-| `ANTHROPIC_API_KEY` | Anthropic Console → API keys. Used for every context/critique/chat LLM call. |
+
+### 2a. Anthropic auth — two modes, pick one
+
+Every context/critique/chat LLM call needs Anthropic credentials. The app
+supports two auth modes and picks between them automatically at startup
+(`app/llm_client.py`): if `ANTHROPIC_API_KEY` is set it uses the static key;
+otherwise, if the federation env vars are present, it uses Workload Identity
+Federation (WIF).
+
+**Mode A — static API key (simplest).** One long-lived secret, same value
+local dev uses:
+
+```bash
+fly secrets set ANTHROPIC_API_KEY='<anthropic-api-key>' -a circuit-staging
+```
+
+Value from Anthropic Console → API keys. This works today with no further
+setup, but the key never expires and must be rotated by hand if leaked.
+
+**Mode B — Workload Identity Federation (recommended).** No static secret
+lives anywhere: the app mints a short-lived Fly OIDC token at runtime and
+exchanges it for a minutes-long Anthropic token that auto-refreshes. A leak's
+blast radius shrinks from "forever" to "minutes," and there is nothing to
+rotate. Setup is a one-time Console step (yours) plus three `fly secrets`:
+
+1. **Register the workload in the Claude Console** (needs org admin/owner):
+   Settings → Workload identity → **Connect workload** → **Custom OIDC**. This
+   guided flow creates three resources — a *federation issuer* (registers Fly
+   as a trusted OIDC provider), a *service account* (the non-human identity the
+   app acts as), and a *federation rule* (maps Fly's JWT claims → that service
+   account). Fill in:
+   - **Issuer URL** — Fly's OIDC issuer (the `iss` claim on the tokens Fly
+     mints). Confirm the exact value from Fly's OIDC docs
+     (https://fly.io/docs/security/openid-connect/) or by decoding a token
+     minted from a Machine; do not guess it. JWKS source: `discovery`.
+   - **Audience matcher** — either leave it unset, or set it to exactly
+     `https://api.anthropic.com` to match this app's default
+     `FLY_OIDC_AUDIENCE` (see step 3). If you choose a different audience,
+     override `FLY_OIDC_AUDIENCE` in `fly.toml` to the same string.
+   - Names for the service account and rule; leave the default
+     `workspace:developer` scope.
+
+   The wizard prints a rule ID (`fdrl_…`), a service account ID (`svac_…`), and
+   your organization ID; note them (and your workspace ID, `wrkspc_…`, only if
+   the rule spans more than one workspace).
+
+2. **Set the federation IDs as `fly secrets`** — these are *identifiers*, not
+   credentials (none of them authenticates on its own; the actual secret is the
+   short-lived JWT minted inside the Machine), but keeping them out of the
+   committed `fly.toml` is tidier:
+
+   ```bash
+   fly secrets set \
+     ANTHROPIC_FEDERATION_RULE_ID='fdrl_…' \
+     ANTHROPIC_ORGANIZATION_ID='<org-uuid>' \
+     ANTHROPIC_SERVICE_ACCOUNT_ID='svac_…' \
+     -a circuit-staging
+   # Only if the federation rule covers more than one workspace:
+   fly secrets set ANTHROPIC_WORKSPACE_ID='wrkspc_…' -a circuit-staging
+   ```
+
+3. **Non-secret WIF config lives in `fly.toml`'s `[env]`** already — no action
+   needed: `ANTHROPIC_IDENTITY_TOKEN_FILE` (where the app writes the minted Fly
+   JWT for the SDK to read) and `FLY_OIDC_AUDIENCE` (the audience from step 1).
+
+4. **Do NOT set `ANTHROPIC_API_KEY` in this mode.** A set `ANTHROPIC_API_KEY`
+   — even an empty string — outranks federation in the SDK's credential
+   precedence and silently shadows it. If you previously ran Mode A, unset it:
+   `fly secrets unset ANTHROPIC_API_KEY -a circuit-staging`.
+
+No token refresher to run separately: the app keeps the Fly OIDC token file
+fresh from an in-app background task (`app/fly_oidc.py`) that mints a new JWT
+every few minutes over the Machine's `/.fly/api` socket — WIF treats each
+identity token as single-use, so it must always be a fresh one. On any host
+without that socket (local dev, CI) the task is a no-op.
+
+To confirm which credential won after deploy, the federated exchanges show up
+on the Console's Workload identity → history tab; a successful run there means
+the JWT → Anthropic-token exchange is working.
+
+### 2b. Supabase auth/storage keys (not read yet)
 
 The following are declared in `app/config.py` for the forward-looking
 Supabase auth/storage integration (PRD 1) but **nothing in the runtime
@@ -41,9 +120,15 @@ them once that work lands:
 
 ```bash
 fly secrets set SUPABASE_URL='<supabase-project-url>' -a circuit-staging
-fly secrets set SUPABASE_ANON_KEY='<supabase-anon-key>' -a circuit-staging
-fly secrets set SUPABASE_SERVICE_ROLE_KEY='<supabase-service-role-key>' -a circuit-staging
+fly secrets set SUPABASE_PUBLISHABLE_KEY='<sb_publishable_…>' -a circuit-staging
+fly secrets set SUPABASE_SECRET_KEY='<sb_secret_…>' -a circuit-staging
 ```
+
+Values from Supabase project → Settings → API keys. These are the current,
+non-legacy key types (https://supabase.com/docs/guides/getting-started/api-keys):
+the **publishable** key (`sb_publishable_…`, client-side, replaces the legacy
+`anon` key) and the **secret** key (`sb_secret_…`, server-side, replaces the
+legacy `service_role` key; it also rejects browser `User-Agent`s).
 
 `GIT_SHA` is **not** a secret — it's supplied at build time via
 `deploy.yml`'s `flyctl deploy --build-arg GIT_SHA=${{ github.sha }}`, not
@@ -79,4 +164,6 @@ curl -s https://circuit-staging.fly.dev/health
 
 Expect `{"status":"ok"}`. If it doesn't respond, `fly logs -a circuit-staging`
 is the first place to look — a missing `DATABASE_URL` will show up there as
-a pool-creation failure at startup.
+a pool-creation failure at startup. In WIF mode, the same logs show whether
+the Fly OIDC refresher started (`Minted initial Fly OIDC identity token…`) or
+no-op'd (`Anthropic WIF not configured…` / `Fly socket … absent`).
