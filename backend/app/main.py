@@ -1,12 +1,14 @@
 """FastAPI application entry point."""
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app import fly_oidc
 from app.api.submissions import router as submissions_router
 from app.api.sessions import router as sessions_router
 from app.db.connection import close_pool, get_pool
@@ -16,8 +18,19 @@ from app.db.connection import close_pool, get_pool
 async def lifespan(app: FastAPI):
     # Warm the DB pool on startup
     await get_pool()
-    yield
-    await close_pool()
+    oidc_task = None
+    try:
+        # Keep the Fly OIDC identity token fresh for Anthropic WIF (no-op off Fly)
+        oidc_task = await fly_oidc.start()
+        yield
+    finally:
+        if oidc_task is not None:
+            oidc_task.cancel()
+            try:
+                await oidc_task
+            except asyncio.CancelledError:
+                pass
+        await close_pool()
 
 
 app = FastAPI(title="Circuit", lifespan=lifespan)

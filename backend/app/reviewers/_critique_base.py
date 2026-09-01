@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import anthropic
 
 from app.config import settings
+from app.llm_client import build_anthropic_client
 from app.models.output import (
     CritiqueReviewerInput,
     ExtractedContext,
@@ -180,7 +181,7 @@ class BaseCritiqueReviewer:
     multimodal: bool = False  # True only for the Data Visualization reviewer (PRD 6)
 
     def __init__(self) -> None:
-        self._client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+        self._client = build_anthropic_client()
         self.prompt_hash = hash_prompt(self.system_prompt)
 
     async def review(self, inp: CritiqueReviewerInput) -> ReviewerResult:

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import anthropic
 
 from app.config import settings
+from app.llm_client import build_anthropic_client
 from app.models.input import ACCEPTED_FIGURE_MIME_TYPES, RawSubmissionInput
 from app.models.output import (
     ContextRejectionType,
@@ -232,7 +233,7 @@ def _parse_extracted_context(raw: str | None) -> ExtractedContext | None:
 
 class ContextReviewer:
     def __init__(self) -> None:
-        self._client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+        self._client = build_anthropic_client()
         self.prompt_hash = _PROMPT_HASH
 
     async def review(self, inp: RawSubmissionInput) -> ContextReviewerResult:

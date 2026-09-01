@@ -4,12 +4,11 @@ from __future__ import annotations
 import json
 import uuid
 
-import anthropic
-
 from app.config import settings
 from app.db.connection import get_pool
 from app.db.repos.chat_log import write_chat_turn
 from app.dispatcher.session_store import SessionState
+from app.llm_client import build_anthropic_client
 from app.models.output import ReviewerStatus
 from app.reviewers._prompt_version import hash_prompt
 
@@ -128,7 +127,7 @@ def _build_context_block(state: SessionState) -> str:
 
 async def process_message(state: SessionState, user_content: str) -> None:
     pool = await get_pool()
-    client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+    client = build_anthropic_client()
 
     # ── User turn ─────────────────────────────────────────────────────────────
     user_turn_index = state.turn_index

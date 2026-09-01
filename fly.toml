@@ -6,6 +6,12 @@
 app = "circuit-staging"
 primary_region = "iad"
 
+[env]
+  # Non-secret Workload Identity Federation config (see docs/engineering/deploy-runbook.md).
+  # The federation IDs themselves are set per-deploy via `fly secrets`, not here.
+  ANTHROPIC_IDENTITY_TOKEN_FILE = "/tmp/anthropic-identity-token"
+  FLY_OIDC_AUDIENCE = "https://api.anthropic.com"
+
 [build]
   dockerfile = "Dockerfile"
 
