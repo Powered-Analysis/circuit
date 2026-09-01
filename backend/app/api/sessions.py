@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import StreamingResponse
@@ -23,6 +24,7 @@ HEARTBEAT_INTERVAL = 15  # seconds
 
 class MessageBody(BaseModel):
     content: str
+    source: Literal["user", "starter"] = "user"
 
 
 @router.get("/api/sessions/{session_id}/stream")
@@ -41,8 +43,10 @@ async def chat_stream(session_id: str):
                     yield chunk
                 except asyncio.TimeoutError:
                     yield ": keepalive\n\n"
-        except asyncio.CancelledError:
-            # SSE connection closed — evict session state
+        finally:
+            # A client disconnect cancels this generator (CancelledError /
+            # GeneratorExit); evict here so it fires on that close path while
+            # still letting the exception propagate.
             session_store.evict(session_id)
 
     return StreamingResponse(
@@ -62,6 +66,6 @@ async def send_message(session_id: str, body: MessageBody):
         raise HTTPException(status_code=404, detail="Session not found or expired.")
 
     # Fire-and-forget — streams response back over the GET stream
-    asyncio.create_task(process_message(state, body.content))
+    asyncio.create_task(process_message(state, body.content, source=body.source))
 
     return Response(status_code=202)
