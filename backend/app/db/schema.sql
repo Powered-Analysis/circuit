@@ -168,6 +168,19 @@ CREATE TABLE IF NOT EXISTS submission_attachments (
     uploaded_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX IF NOT EXISTS ix_attachments_request_position
+    ON submission_attachments (request_id, position);
+
+CREATE INDEX IF NOT EXISTS ix_attachments_type
+    ON submission_attachments (attachment_type);
+
+CREATE INDEX IF NOT EXISTS ix_attachments_uploaded_at
+    ON submission_attachments (uploaded_at);
+
+CREATE INDEX IF NOT EXISTS ix_attachments_storage_url
+    ON submission_attachments (storage_url)
+    WHERE storage_url IS NOT NULL;
+
 -- ── Chat log ──────────────────────────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS chat_log (

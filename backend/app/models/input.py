@@ -52,3 +52,14 @@ ACCEPTED_FIGURE_MIME_TYPES = {
     "image/x-icon",
     "image/svg+xml",
 }
+
+
+def classify_attachment(att: RawAttachment, position: int) -> str:
+    """Per-file validation status for a submission_attachments row (PRD 9)."""
+    if position >= MAX_ATTACHMENTS:
+        return "rejected_count"
+    if att.size_bytes > MAX_FILE_SIZE_BYTES:
+        return "rejected_size"
+    if att.mime_type not in ACCEPTED_FIGURE_MIME_TYPES | ACCEPTED_REPORT_MIME_TYPES:
+        return "rejected_type"
+    return "accepted"

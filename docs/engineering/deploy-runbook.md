@@ -111,12 +111,13 @@ To confirm which credential won after deploy, the federated exchanges show up
 on the Console's Workload identity → history tab; a successful run there means
 the JWT → Anthropic-token exchange is working.
 
-### 2b. Supabase auth/storage keys (not read yet)
+### 2b. Supabase keys
 
-The following are declared in `app/config.py` for the forward-looking
-Supabase auth/storage integration (PRD 1) but **nothing in the runtime
-reads them yet** — do not block the first deploy on sourcing these; set
-them once that work lands:
+These are read at runtime and must be set before deploy: auth token
+verification (PRD 1) uses `SUPABASE_URL` + `SUPABASE_PUBLISHABLE_KEY`, and
+attachment Storage uploads (PRD 9a) use `SUPABASE_URL` + `SUPABASE_SECRET_KEY`.
+If they're unset, auth fails closed and attachment uploads silently no-op
+(`submission_attachments.storage_url` stays NULL) — no error is surfaced.
 
 ```bash
 fly secrets set SUPABASE_URL='<supabase-project-url>' -a circuit-staging
@@ -129,6 +130,15 @@ non-legacy key types (https://supabase.com/docs/guides/getting-started/api-keys)
 the **publishable** key (`sb_publishable_…`, client-side, replaces the legacy
 `anon` key) and the **secret** key (`sb_secret_…`, server-side, replaces the
 legacy `service_role` key; it also rejects browser `User-Agent`s).
+
+Attachment uploads land in a Storage bucket named by `SUPABASE_STORAGE_BUCKET`
+(defaults to `submission-attachments`; only set it to use a different name).
+Create that bucket in the Supabase project's Storage first — uploads to a
+missing bucket fail and leave `storage_url` NULL:
+
+```bash
+fly secrets set SUPABASE_STORAGE_BUCKET='submission-attachments' -a circuit-staging  # optional; matches the default
+```
 
 `GIT_SHA` is **not** a secret — it's supplied at build time via
 `deploy.yml`'s `flyctl deploy --build-arg GIT_SHA=${{ github.sha }}`, not
