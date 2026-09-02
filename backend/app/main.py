@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app import fly_oidc
+from app.api.rate_limit import router as rate_limit_router
 from app.api.submissions import router as submissions_router
 from app.api.sessions import router as sessions_router
 from app.db.connection import close_pool, get_pool
@@ -49,6 +50,7 @@ app.add_middleware(
 
 app.include_router(submissions_router)
 app.include_router(sessions_router)
+app.include_router(rate_limit_router)
 
 
 @app.get("/health")

@@ -19,6 +19,18 @@ async def create_critique_log(pool: asyncpg.Pool, request_id: UUID) -> None:
         )
 
 
+async def log_rate_limited(pool: asyncpg.Pool, request_id: UUID) -> None:
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            INSERT INTO critique_log (request_id, status)
+            VALUES ($1, 'rate_limited')
+            ON CONFLICT (request_id) DO UPDATE SET status = 'rate_limited'
+            """,
+            request_id,
+        )
+
+
 async def finalize_critique_log(pool: asyncpg.Pool, report: AssembledReport, latency_ms_token: int, latency_ms_total: int) -> None:
     highest = report.highest_severity.value if report.highest_severity else None
     async with pool.acquire() as conn:

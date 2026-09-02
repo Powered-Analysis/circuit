@@ -16,6 +16,11 @@ async def get_pool() -> asyncpg.Pool:
             min_size=2,
             max_size=10,
             command_timeout=30,
+            # Pin every session to UTC so CURRENT_DATE / date casts resolve on the
+            # UTC calendar regardless of the cluster's default timezone. The rate
+            # limiter (PRD 8) resets on a 00:00 UTC boundary keyed off a plain
+            # DATE column, and local dev Postgres isn't guaranteed to be UTC.
+            server_settings={"timezone": "UTC"},
         )
     return _pool
 
