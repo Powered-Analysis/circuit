@@ -20,7 +20,8 @@ import asyncpg
 
 from app.config import settings
 from app.db.repos.context_log import write_context_log
-from app.db.repos.critique_log import create_critique_log, finalize_critique_log
+from app.db.repos.critique_log import create_critique_log, finalize_critique_log, log_rate_limited
+from app.db.repos.rate_limits import check_and_increment, get_status
 from app.db.repos.reviewer_log import write_reviewer_log
 from app.db.repos.submissions import create_submission
 from app.dispatcher.aggregator import assemble_report
@@ -264,6 +265,28 @@ async def dispatch(
     if not ok:
         yield _sse("error", {"code": rejection_type, "message": rejection_message})
         return
+
+    # ── Rate limit gate (PRD 8) ──────────────────────────────────────────────
+    # inp.user_id is None for the PRD 7 in-process eval-harness path — harness
+    # runs carry no authenticated Supabase user, and there's no user to key a
+    # per-user cap on, so PRD 8 states rate limiting is skipped for it.
+    if inp.user_id is not None:
+        status = await check_and_increment(pool, inp.user_id)
+        if status is None:
+            await log_rate_limited(pool, inp.request_id)
+            status = await get_status(pool, inp.user_id)
+            yield _sse("error", {
+                "code": "rate_limited",
+                "message": (
+                    f"You've reached your daily limit of {status.limit} critiques. "
+                    "Your limit resets at midnight UTC. For a higher limit, contact the operator."
+                ),
+                "limit": status.limit,
+                "used": status.used,
+                "remaining": status.remaining,
+                "resets_at": status.resets_at.isoformat(),
+            })
+            return
 
     # ── Phase 1 — context reviewer ────────────────────────────────────────────
     context_reviewer = ContextReviewer()
