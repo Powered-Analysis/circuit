@@ -1,9 +1,10 @@
 """POST /api/submissions — SSE Stream A."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Form, Request, UploadFile, File
+from fastapi import APIRouter, Depends, Form, Request, UploadFile, File
 from fastapi.responses import StreamingResponse
 
+from app.auth import AuthenticatedUser, require_user
 from app.db.connection import get_pool
 from app.dispatcher.dispatcher import dispatch
 from app.models.input import RawAttachment, RawSubmissionInput, ACCEPTED_FIGURE_MIME_TYPES
@@ -16,6 +17,7 @@ async def submit(
     request: Request,
     text: str | None = Form(None),
     files: list[UploadFile] = File(default=[]),
+    user: AuthenticatedUser = Depends(require_user),
 ):
     attachments: list[RawAttachment] = []
     for i, f in enumerate(files):
@@ -31,6 +33,7 @@ async def submit(
         ))
 
     inp = RawSubmissionInput(pasted_text=text or None, attachments=attachments)
+    inp.user_id = user.user_id
     pool = await get_pool()
 
     async def event_stream():

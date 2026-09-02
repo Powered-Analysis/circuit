@@ -12,10 +12,15 @@ from app import fly_oidc
 from app.api.submissions import router as submissions_router
 from app.api.sessions import router as sessions_router
 from app.db.connection import close_pool, get_pool
+from app.log_redaction import install_access_log_redaction
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Strip access_token query params out of the access log before any request
+    # is served (the chat SSE stream carries the session token there — see
+    # app/log_redaction.py).
+    install_access_log_redaction()
     # Warm the DB pool on startup
     await get_pool()
     oidc_task = None

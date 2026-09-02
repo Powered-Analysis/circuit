@@ -10,10 +10,11 @@ import asyncio
 import json
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from app.auth import AuthenticatedUser, require_user
 from app.chat.agent import process_message
 from app.dispatcher.session_store import session_store
 
@@ -28,7 +29,7 @@ class MessageBody(BaseModel):
 
 
 @router.get("/api/sessions/{session_id}/stream")
-async def chat_stream(session_id: str):
+async def chat_stream(session_id: str, user: AuthenticatedUser = Depends(require_user)):
     state = session_store.get(session_id)
     if state is None:
         raise HTTPException(status_code=404, detail="Session not found or expired.")
@@ -60,7 +61,9 @@ async def chat_stream(session_id: str):
 
 
 @router.post("/api/sessions/{session_id}/messages", status_code=202)
-async def send_message(session_id: str, body: MessageBody):
+async def send_message(
+    session_id: str, body: MessageBody, user: AuthenticatedUser = Depends(require_user)
+):
     state = session_store.get(session_id)
     if state is None:
         raise HTTPException(status_code=404, detail="Session not found or expired.")
