@@ -137,22 +137,26 @@ def build_user_message(inp: CritiqueReviewerInput) -> str:
 
 
 def build_user_content(inp: CritiqueReviewerInput, multimodal: bool) -> str | list[dict]:
-    """Text-only for most reviewers; adds an image block for the Data Visualization reviewer
-    when a figure was uploaded (PRD 6)."""
+    """Text-only for most reviewers; adds an image block per uploaded figure for the Data
+    Visualization reviewer (PRD 6), each labeled with its submission position."""
     text = build_user_message(inp)
-    if not multimodal or not inp.figure_bytes:
+    if not multimodal or not inp.figures:
         return text
-    return [
-        {"type": "text", "text": text},
-        {
+    content: list[dict] = [{"type": "text", "text": text}]
+    for fig in inp.figures:
+        content.append({
+            "type": "text",
+            "text": f"--- Uploaded figure (submission position {fig.position}, file: {fig.filename}) ---",
+        })
+        content.append({
             "type": "image",
             "source": {
                 "type": "base64",
-                "media_type": inp.figure_mime_type or "image/png",
-                "data": base64.standard_b64encode(inp.figure_bytes).decode("ascii"),
+                "media_type": fig.mime_type or "image/png",
+                "data": base64.standard_b64encode(fig.content_bytes).decode("ascii"),
             },
-        },
-    ]
+        })
+    return content
 
 
 def _parse_findings(payload: dict, category: ReviewerCategory) -> list[Finding]:
