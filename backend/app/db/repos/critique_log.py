@@ -7,6 +7,22 @@ import asyncpg
 from app.models.output import AssembledReport
 
 
+async def list_user_reports(pool: asyncpg.Pool, user_id: UUID) -> list[asyncpg.Record]:
+    async with pool.acquire() as conn:
+        return await conn.fetch(
+            """
+            SELECT critique_log.request_id, submissions.submitted_at,
+                   critique_log.verdict, critique_log.finding_count,
+                   critique_log.highest_severity
+            FROM submissions
+            JOIN critique_log ON critique_log.request_id = submissions.request_id
+            WHERE submissions.user_id = $1 AND critique_log.status = 'complete'
+            ORDER BY submissions.submitted_at DESC
+            """,
+            user_id,
+        )
+
+
 async def create_critique_log(pool: asyncpg.Pool, request_id: UUID) -> None:
     async with pool.acquire() as conn:
         await conn.execute(

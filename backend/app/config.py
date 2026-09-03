@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     supabase_publishable_key: str = ""
     supabase_secret_key: str = ""
     supabase_storage_bucket: str = "submission-attachments"
+    supabase_reports_bucket: str = "reports"
 
     # Local-dev-only: skip Supabase token verification and use a fixed synthetic
     # user (see app/auth.py). Defaults False so a forgotten env var never opens a

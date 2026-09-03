@@ -38,6 +38,14 @@ async def create_submission(
             )
 
 
+async def get_submission_owner(pool: asyncpg.Pool, request_id: UUID) -> UUID | None:
+    async with pool.acquire() as conn:
+        return await conn.fetchval(
+            "SELECT user_id FROM submissions WHERE request_id = $1",
+            request_id,
+        )
+
+
 async def mark_gate1_rejected(
     pool: asyncpg.Pool,
     request_id: UUID,
