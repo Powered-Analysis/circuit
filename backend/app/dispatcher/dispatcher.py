@@ -23,6 +23,7 @@ from app.db.repos.context_log import write_context_log
 from app.db.repos.critique_log import create_critique_log, finalize_critique_log, log_rate_limited
 from app.db.repos.rate_limits import check_and_increment, get_status
 from app.db.repos.reviewer_log import write_reviewer_log
+from app.db.repos.submission_attachments import record_attachment
 from app.db.repos.submissions import create_submission
 from app.dispatcher.aggregator import assemble_report
 from app.dispatcher.session_store import SessionState, session_store
@@ -33,6 +34,7 @@ from app.models.input import (
     ACCEPTED_FIGURE_MIME_TYPES,
     ACCEPTED_REPORT_MIME_TYPES,
     RawSubmissionInput,
+    classify_attachment,
 )
 from app.models.output import (
     ContextReviewerResult,
@@ -44,6 +46,7 @@ from app.models.output import (
 )
 from app.reviewers import build_reviewer_registry
 from app.reviewers.context_reviewer import ContextReviewer
+from app.storage import upload_attachment
 from app.version import APP_VERSION
 
 
@@ -66,6 +69,42 @@ def _gate1_validate(inp: RawSubmissionInput) -> tuple[bool, str, str]:
         if att.mime_type not in all_accepted:
             return False, "unsupported_file_type", f"'{att.filename}' has an unsupported file type."
     return True, "", ""
+
+
+async def _persist_attachments(pool: asyncpg.Pool, inp: RawSubmissionInput, gate1_ok: bool) -> None:
+    """Writes a submission_attachments row per file, uploading to Storage only for
+    accepted attachments on a validated submission (PRD 9) — a rejected submission
+    the user will re-submit shouldn't have its files stored.
+
+    `position` is the 0-based index of the file in submission (multipart request)
+    order, and this loop is sequential — so which files count as "accepted" is
+    fully deterministic, not a race. classify_attachment marks everything at
+    position >= MAX_ATTACHMENTS as rejected_count, so in a 6-file submission the
+    accepted five are always positions 0–4 (the first five in request order) and
+    the sixth (position 5) is rejected_count.
+    """
+    for position, att in enumerate(inp.attachments):
+        status = classify_attachment(att, position)
+        storage_url = None
+        if gate1_ok and status == "accepted":
+            storage_url = await upload_attachment(
+                request_id=inp.request_id,
+                position=position,
+                filename=att.filename,
+                content=att.content_bytes,
+                mime_type=att.mime_type,
+            )
+        await record_attachment(
+            pool,
+            request_id=inp.request_id,
+            attachment_type=att.attachment_type,
+            storage_url=storage_url,
+            original_filename=att.filename,
+            mime_type=att.mime_type,
+            size_bytes=att.size_bytes,
+            position=position,
+            validation_status=status,
+        )
 
 
 # Statuses that trigger an immediate single retry (PRD 4).
@@ -261,6 +300,7 @@ async def dispatch(
     # ── Gate 1 ────────────────────────────────────────────────────────────────
     ok, rejection_type, rejection_message = _gate1_validate(inp)
     await create_submission(pool, inp, validated=ok, app_version=APP_VERSION)
+    await _persist_attachments(pool, inp, gate1_ok=ok)
 
     if not ok:
         yield _sse("error", {"code": rejection_type, "message": rejection_message})
