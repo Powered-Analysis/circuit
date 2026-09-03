@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +15,7 @@ from app.api.rate_limit import router as rate_limit_router
 from app.api.reports import router as reports_router
 from app.api.submissions import router as submissions_router
 from app.api.sessions import router as sessions_router
+from app.config import settings
 from app.db.connection import close_pool, get_pool
 from app.log_redaction import install_access_log_redaction
 
@@ -60,3 +62,15 @@ app.include_router(feedback_router)
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+
+# Serve the built SPA (see frontend/README.md), if present. Mounted last so
+# API routers above keep precedence over "/". No dist dir (e.g. a bare
+# pytest run, or local dev without a frontend build) simply skips this.
+_frontend_dist = (
+    Path(settings.frontend_dist_dir)
+    if settings.frontend_dist_dir
+    else Path(__file__).resolve().parents[2] / "frontend" / "dist"
+)
+if _frontend_dist.is_dir():
+    app.mount("/", StaticFiles(directory=_frontend_dist, html=True), name="spa")
