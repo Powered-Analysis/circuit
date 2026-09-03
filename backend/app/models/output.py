@@ -115,12 +115,20 @@ class ContextReviewerResult(BaseModel):
 
 # ── Input passed to critique reviewers ───────────────────────────────────────
 
+class CritiqueFigure(BaseModel):
+    content_bytes: bytes
+    mime_type: str
+    position: int  # submission_attachments.position (0-based index in submission order) — the PRD 6 evidence reference key
+    filename: str
+
+    model_config = {"arbitrary_types_allowed": True}
+
+
 class CritiqueReviewerInput(BaseModel):
     request_id: UUID
     pasted_text: str | None = None
     extracted_text: str | None = None  # attachment transcription from the context reviewer; combined with pasted_text, not a substitute for it
-    figure_bytes: bytes | None = None  # data_visualization reviewer only
-    figure_mime_type: str | None = None  # data_visualization reviewer only
+    figures: list[CritiqueFigure] = []  # data_visualization reviewer only; every uploaded figure, in submission order
     analysis_domain: str
     analysis_type: str
     extracted_context: ExtractedContext

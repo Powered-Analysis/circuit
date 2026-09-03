@@ -39,6 +39,7 @@ from app.models.input import (
 from app.models.output import (
     ContextReviewerResult,
     ContextStatus,
+    CritiqueFigure,
     CritiqueReviewerInput,
     ReviewerCategory,
     ReviewerResult,
@@ -360,20 +361,24 @@ async def dispatch(
         return
 
     # ── Phase 2 — critique fan-out ────────────────────────────────────────────
-    figure_bytes: bytes | None = None
-    figure_mime_type: str | None = None
-    for att in inp.attachments:
-        if att.attachment_type == "figure":
-            figure_bytes = att.content_bytes
-            figure_mime_type = att.mime_type
-            break
+    # position is the global index over ALL attachments (matches submission_attachments.position);
+    # Gate 1's MAX_ATTACHMENTS cap already bounds how many figures can reach here.
+    figures = [
+        CritiqueFigure(
+            content_bytes=att.content_bytes,
+            mime_type=att.mime_type,
+            position=position,
+            filename=att.filename,
+        )
+        for position, att in enumerate(inp.attachments)
+        if att.attachment_type == "figure"
+    ]
 
     critique_input = CritiqueReviewerInput(
         request_id=inp.request_id,
         pasted_text=inp.pasted_text,
         extracted_text=context_result.extracted_text,
-        figure_bytes=figure_bytes,
-        figure_mime_type=figure_mime_type,
+        figures=figures,
         analysis_domain=context_result.analysis_domain or "",
         analysis_type=context_result.analysis_type or "",
         extracted_context=context_result.extracted_context or {},

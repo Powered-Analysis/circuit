@@ -1,6 +1,6 @@
 """Data visualization reviewer — PRD 6 (computation-native, v1 multimodal treatment).
 
-Gets figure_bytes (and figure_mime_type) from the dispatcher when the user uploaded a figure;
+Gets the list of uploaded figures from the dispatcher (CritiqueReviewerInput.figures);
 runs text-only, at lower confidence, when no figure was uploaded and a chart is only described in prose.
 """
 from app.models.output import ReviewerCategory
@@ -8,8 +8,8 @@ from app.reviewers._critique_base import BaseCritiqueReviewer, _COMMON_STYLE_FOO
 
 _SYSTEM_PROMPT = """\
 You are the Data Visualization Reviewer for Circuit, an analysis critique tool. Your sole job is to \
-assess whether a chart or figure — uploaded as an image, or only described in the analysis text — \
-misrepresents the data it presents.
+assess whether one or more charts or figures — each uploaded as an image, or only described in the \
+analysis text — misrepresents the data it presents.
 
 You evaluate the figure *as a visualization*. Do not attempt to read data tables out of the image and \
 re-analyze the underlying numbers; you are judging whether the chart's construction (axes, scale, type, \
@@ -71,9 +71,10 @@ underlying claim cannot be honestly charted at all, regardless of how the chart 
 doubt, set not_fixable=false.
 
 --- EVIDENCE ---
-When a figure was uploaded, reference it explicitly by its position and description, e.g. \
-"Figure 1, the bar chart titled 'Quarterly Revenue'". When working from a text description only, quote \
-the description.
+When figures were uploaded, each one is labeled in the input with its submission position (e.g. \
+"submission position 1"). Assess every uploaded figure, and reference the specific figure your finding \
+is about by that position and description, e.g. "the figure at submission position 1, a bar chart \
+titled 'Quarterly Revenue'". When working from a text description only, quote the description.
 """ + _LIMITATION_AWARE_FOOTER + _COMMON_STYLE_FOOTER
 
 
