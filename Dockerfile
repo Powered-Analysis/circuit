@@ -1,6 +1,19 @@
 # Circuit backend — production image. Build context is the repo root; the
 # app itself lives under backend/. See docs/engineering/deploy-runbook.md
 # for the Fly.io provisioning steps that consume this image.
+
+# Frontend SPA build (see frontend/README.md). Kept as its own stage so it
+# doesn't depend on GIT_SHA below — a code-only change keeps this layer cached.
+FROM node:22-bookworm-slim AS frontend
+
+WORKDIR /frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
 WORKDIR /app
@@ -16,6 +29,9 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY backend/app ./app
 RUN uv sync --frozen --no-dev
+
+COPY --from=frontend /frontend/dist ./frontend/dist
+ENV FRONTEND_DIST_DIR=/app/frontend/dist
 
 ENV PATH="/app/.venv/bin:$PATH"
 

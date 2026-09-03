@@ -33,5 +33,9 @@ class Settings(BaseSettings):
     reviewer_timeout_seconds: int = 120
     chat_model: str = "claude-sonnet-4-6"
 
+    # Path to the built frontend SPA (see frontend/README.md). Empty string
+    # falls back to the repo-root-relative frontend/dist — see app/main.py.
+    frontend_dist_dir: str = ""
+
 
 settings = Settings()
