@@ -75,6 +75,13 @@ async def _persist_attachments(pool: asyncpg.Pool, inp: RawSubmissionInput, gate
     """Writes a submission_attachments row per file, uploading to Storage only for
     accepted attachments on a validated submission (PRD 9) — a rejected submission
     the user will re-submit shouldn't have its files stored.
+
+    `position` is the 0-based index of the file in submission (multipart request)
+    order, and this loop is sequential — so which files count as "accepted" is
+    fully deterministic, not a race. classify_attachment marks everything at
+    position >= MAX_ATTACHMENTS as rejected_count, so in a 6-file submission the
+    accepted five are always positions 0–4 (the first five in request order) and
+    the sixth (position 5) is rejected_count.
     """
     for position, att in enumerate(inp.attachments):
         status = classify_attachment(att, position)
