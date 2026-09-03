@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 from datetime import timezone
 from uuid import UUID
@@ -45,10 +46,13 @@ from app.models.output import (
     ReviewerResult,
     ReviewerStatus,
 )
+from app.report_html import render_report_html
 from app.reviewers import build_reviewer_registry
 from app.reviewers.context_reviewer import ContextReviewer
-from app.storage import upload_attachment
+from app.storage import upload_attachment, upload_report_html
 from app.version import APP_VERSION
+
+logger = logging.getLogger(__name__)
 
 
 def _sse(event: str, data: dict) -> str:
@@ -431,6 +435,15 @@ async def dispatch(
     latency_ms_total = int((time.monotonic() - wall_start) * 1000)
 
     await finalize_critique_log(pool, report, latency_ms_token or 0, latency_ms_total)
+
+    # Best-effort report HTML persistence (PRD 9b / XC-10) — a rendering bug or
+    # Storage failure must never break report delivery over SSE, since the report
+    # itself is already fully assembled in memory at this point.
+    try:
+        report_html = render_report_html(report)
+        await upload_report_html(inp.request_id, report_html)
+    except Exception as exc:
+        logger.warning("Report HTML render/upload failed (request_id=%s): %s", inp.request_id, exc)
 
     # Store in-memory session for Phase 3 chat
     state = SessionState(

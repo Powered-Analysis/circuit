@@ -74,3 +74,75 @@ async def upload_attachment(
         return None
 
     return key
+
+
+async def upload_report_html(request_id: UUID, html: str) -> str | None:
+    """Uploads a pre-rendered report HTML page to the reports bucket (PRD 9b / XC-10).
+
+    Same never-raise contract as `upload_attachment` — a Storage failure must
+    never interrupt the review stream (the report is already delivered over SSE
+    from in-memory data; this write is only for later permalink recovery).
+    """
+    if not settings.supabase_url or not settings.supabase_secret_key:
+        return None
+
+    key = f"{request_id}.html"
+    url = f"{settings.supabase_url}/storage/v1/object/{settings.supabase_reports_bucket}/{key}"
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                url,
+                content=html.encode("utf-8"),
+                headers={
+                    "apikey": settings.supabase_secret_key,
+                    "Authorization": f"Bearer {settings.supabase_secret_key}",
+                    "Content-Type": "text/html; charset=utf-8",
+                    "x-upsert": "true",
+                },
+            )
+    except httpx.HTTPError as exc:
+        logger.warning(
+            "Supabase Storage report upload unreachable (request_id=%s): %s",
+            request_id, exc,
+        )
+        return None
+
+    if resp.status_code not in (200, 201):
+        logger.warning(
+            "Supabase Storage report upload failed (request_id=%s): HTTP %d",
+            request_id, resp.status_code,
+        )
+        return None
+
+    return key
+
+
+async def fetch_report_html(request_id: UUID) -> str | None:
+    """Fetches a previously-persisted report HTML page, or None on 404/failure/unconfigured."""
+    if not settings.supabase_url or not settings.supabase_secret_key:
+        return None
+
+    key = f"{request_id}.html"
+    url = f"{settings.supabase_url}/storage/v1/object/{settings.supabase_reports_bucket}/{key}"
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.get(
+                url,
+                headers={
+                    "apikey": settings.supabase_secret_key,
+                    "Authorization": f"Bearer {settings.supabase_secret_key}",
+                },
+            )
+    except httpx.HTTPError as exc:
+        logger.warning(
+            "Supabase Storage report fetch unreachable (request_id=%s): %s",
+            request_id, exc,
+        )
+        return None
+
+    if resp.status_code != 200:
+        return None
+
+    return resp.text

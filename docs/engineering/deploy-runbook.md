@@ -140,6 +140,16 @@ missing bucket fail and leave `storage_url` NULL:
 fly secrets set SUPABASE_STORAGE_BUCKET='submission-attachments' -a circuit-staging  # optional; matches the default
 ```
 
+Pre-rendered report HTML (the permalink recovery copy, PRD 9b) lands in a
+**second** bucket named by `SUPABASE_REPORTS_BUCKET` (defaults to `reports`).
+Create it too — the report write is best-effort and never fails a review, so a
+missing bucket silently 404s every report permalink (`GET /r/<request_id>`)
+with no runtime error:
+
+```bash
+fly secrets set SUPABASE_REPORTS_BUCKET='reports' -a circuit-staging  # optional; matches the default
+```
+
 `GIT_SHA` is **not** a secret — it's supplied at build time via
 `deploy.yml`'s `flyctl deploy --build-arg GIT_SHA=${{ github.sha }}`, not
 through `fly secrets`.

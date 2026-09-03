@@ -1,0 +1,97 @@
+"""Pre-rendered report HTML for Supabase Storage (PRD 9b / XC-10).
+
+This is a minimal, self-contained recovery snapshot of an `AssembledReport` —
+NOT the interactive web UI (that's PRD 10 / frontend cycles C12-C13). No
+external CSS/JS/fonts, and every dynamic string is escaped since the content
+originates from user-submitted analysis text.
+"""
+from __future__ import annotations
+
+import html
+
+from app.models.output import AssembledReport, Finding, UnavailableCategory
+
+_STYLE = """
+body { font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; line-height: 1.5; }
+h1 { font-size: 1.4rem; }
+h2 { font-size: 1.15rem; border-bottom: 1px solid #ddd; padding-bottom: 0.25rem; margin-top: 2rem; }
+.meta { color: #555; margin-bottom: 1.5rem; }
+.finding { border: 1px solid #ddd; border-radius: 6px; padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
+.finding.critical { border-left: 4px solid #b3261e; }
+.finding.standard { border-left: 4px solid #8a6d00; }
+.finding .label { font-weight: 600; }
+.disclaimer { font-style: italic; color: #555; margin-top: 1rem; }
+.empty { color: #777; }
+"""
+
+
+def _finding_html(f: Finding) -> str:
+    severity_class = html.escape(f.severity.value)
+    not_fixable_suffix = " · not fixable" if f.not_fixable else ""
+    return f"""<div class="finding {severity_class}">
+<div class="label">{html.escape(f.severity.value.capitalize())}{not_fixable_suffix} — {html.escape(f.remediation_outlook)}</div>
+<p><strong>Evidence:</strong> {html.escape(f.evidence)}</p>
+<p><strong>Explanation:</strong> {html.escape(f.explanation)}</p>
+<p><strong>Next step:</strong> {html.escape(f.next_step)}</p>
+</div>"""
+
+
+def _category_label(category: str) -> str:
+    return html.escape(category.replace("_", " ").title())
+
+
+def _unavailable_item_html(u: UnavailableCategory) -> str:
+    label = _category_label(u.category.value)
+    reason = html.escape(u.reason)
+    return f"<li>{label} — {reason}</li>"
+
+
+def render_report_html(report: AssembledReport) -> str:
+    verdict = html.escape(report.verdict.value)
+    finding_count = report.finding_count
+    highest_severity = html.escape(report.highest_severity.value) if report.highest_severity else "None"
+    disclaimer = html.escape(report.disclaimer)
+
+    category_sections: list[str] = []
+    for category, findings in report.findings_by_category.items():
+        label = _category_label(category)
+        if findings:
+            findings_html = "\n".join(_finding_html(f) for f in findings)
+        else:
+            findings_html = '<p class="empty">No findings.</p>'
+        category_sections.append(f"<h2>{label}</h2>\n{findings_html}")
+
+    inconclusive_html = ""
+    if report.inconclusive_categories:
+        items = "\n".join(
+            f"<li>{_category_label(c.value)}</li>" for c in report.inconclusive_categories
+        )
+        inconclusive_html = f"<h2>Inconclusive categories</h2>\n<ul>{items}</ul>"
+
+    unavailable_html = ""
+    if report.unavailable_categories:
+        items = "\n".join(_unavailable_item_html(u) for u in report.unavailable_categories)
+        unavailable_html = f"<h2>Unavailable categories</h2>\n<ul>{items}</ul>"
+
+    request_id = html.escape(str(report.request_id))
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Circuit report {request_id}</title>
+<style>{_STYLE}</style>
+</head>
+<body>
+<h1>Circuit review report</h1>
+<div class="meta">
+<div><strong>Verdict:</strong> {verdict}</div>
+<div><strong>Findings:</strong> {finding_count}</div>
+<div><strong>Highest severity:</strong> {highest_severity}</div>
+</div>
+<div class="disclaimer">{disclaimer}</div>
+{"".join(category_sections)}
+{inconclusive_html}
+{unavailable_html}
+</body>
+</html>"""
