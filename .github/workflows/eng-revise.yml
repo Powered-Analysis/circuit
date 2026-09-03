@@ -21,7 +21,6 @@ jobs:
     if: >
       (github.event_name == 'pull_request_review' &&
        github.event.review.user.login == 'nickybell' &&
-       github.event.review.state != 'approved' &&
        github.event.pull_request.state == 'open' &&
        startsWith(github.event.pull_request.head.ref, 'claude/')) ||
       (github.event_name == 'issue_comment' &&
