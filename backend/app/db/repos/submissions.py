@@ -5,6 +5,7 @@ from uuid import UUID
 
 import asyncpg
 
+from app.config import settings
 from app.models.input import RawSubmissionInput
 
 
@@ -20,12 +21,13 @@ async def create_submission(
             INSERT INTO submissions
                 (request_id, user_id, submitted_at, submission_validated,
                  model_version, capture_source, harness_run_id, app_version)
-            VALUES ($1, $2, NOW(), $3, 'claude-opus-4-8', $4, $5, $6)
+            VALUES ($1, $2, NOW(), $3, $4, $5, $6, $7)
             ON CONFLICT (request_id) DO NOTHING
             """,
             inp.request_id,
             inp.user_id,
             validated,
+            settings.reviewer_model,
             inp.capture_source,
             inp.harness_run_id,
             app_version,

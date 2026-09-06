@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS submissions (
     submission_validated BOOLEAN NOT NULL DEFAULT FALSE,
     rejection_type       TEXT,
     rejection_message    TEXT,
-    model_version        TEXT NOT NULL DEFAULT 'claude-opus-4-8',
+    model_version        TEXT NOT NULL,
     capture_source       TEXT NOT NULL DEFAULT 'web_form',
     harness_run_id       TEXT,
     app_version          TEXT  -- git SHA of the running code at submission time
@@ -224,3 +224,6 @@ ALTER TABLE submissions  ADD COLUMN IF NOT EXISTS app_version TEXT;
 ALTER TABLE context_log  ADD COLUMN IF NOT EXISTS prompt_hash TEXT;
 ALTER TABLE reviewer_log ADD COLUMN IF NOT EXISTS prompt_hash TEXT;
 ALTER TABLE chat_log     ADD COLUMN IF NOT EXISTS prompt_hash TEXT;
+
+-- Remove the hardcoded model default now that the app sources model_version from settings.reviewer_model.
+ALTER TABLE submissions ALTER COLUMN model_version DROP DEFAULT;
