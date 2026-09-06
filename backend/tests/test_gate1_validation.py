@@ -16,6 +16,8 @@ Governing spec: refs/circuit-prds/v1/prd2_input_handling_validation.md
     specific per-format rejection copy.
   - "Edge Cases": "Mixed pass/fail attachments (e.g., valid text + oversized
     figure) — entire submission is rejected with per-attachment feedback."
+    (Issue #93, closed by PR #96: `_gate1_validate` now collects a reason per
+    failing attachment instead of short-circuiting on the first.)
 
 `_gate1_validate` (app/dispatcher/dispatcher.py) is the sole implementation
 of this gate; it is exercised directly as a pure function — no mocking
@@ -197,11 +199,10 @@ def test_mixed_pass_fail_attachments_reject_whole_submission():
     assert not ok
 
 
-# SPEC-VS-CODE DISCREPANCY: the PRD promises "per-attachment feedback" when
-# multiple attachments fail for different reasons, but `_gate1_validate`
-# returns a single (bool, str, str) tuple and stops at the first failing
-# attachment — the second failure's filename/reason never reaches the
-# message. Do not weaken this to accept a single-attachment message.
+# RESOLVED, not a discrepancy: this test previously failed against main because
+# `_gate1_validate` stopped at the first failing attachment (issue #93). PR #96
+# fixed it to collect a reason per failing attachment. Do not weaken this to
+# accept a single-attachment message.
 def test_mixed_pass_fail_rejection_message_covers_every_failing_attachment():
     inp = RawSubmissionInput(
         pasted_text="valid analysis text",
@@ -214,3 +215,39 @@ def test_mixed_pass_fail_rejection_message_covers_every_failing_attachment():
     assert not ok
     assert "oversized.png" in message
     assert "badtype.exe" in message
+
+
+def test_three_way_mixed_failure_names_every_bad_attachment():
+    """Falsify against a short-circuit that only fixed the two-failure case: PRD 2's
+    'per-attachment feedback' promise doesn't cap out at two failing attachments."""
+    inp = RawSubmissionInput(
+        pasted_text="valid analysis text",
+        attachments=[
+            _attachment(filename="oversized.png", size_bytes=MAX_FILE_SIZE_BYTES + 1),
+            _attachment(filename="badtype.exe", mime_type="application/x-msdownload"),
+            _attachment(filename="also_bad.zip", mime_type="application/zip"),
+        ],
+    )
+    ok, _, message = _gate1_validate(inp)
+    assert not ok
+    assert "oversized.png" in message
+    assert "badtype.exe" in message
+    assert "also_bad.zip" in message
+
+
+def test_single_failing_attachment_among_valid_ones_keeps_specific_rejection_type():
+    """A submission with exactly one failing attachment (among otherwise-valid ones)
+    is still just that one failure — collecting per-attachment feedback for the
+    multi-failure case must not blur a single, unambiguous failure reason into a
+    generic bucket."""
+    inp = RawSubmissionInput(
+        pasted_text="valid analysis text",
+        attachments=[
+            _attachment(filename="good.pdf", size_bytes=1024),
+            _attachment(filename="oversized.png", size_bytes=MAX_FILE_SIZE_BYTES + 1),
+        ],
+    )
+    ok, rejection_type, message = _gate1_validate(inp)
+    assert not ok
+    assert rejection_type == "file_too_large"
+    assert "oversized.png" in message
