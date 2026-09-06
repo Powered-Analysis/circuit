@@ -109,7 +109,8 @@ That subjectivity is the reason Circuit exists at all.
 - **Recall over precision when deciding whether to raise a finding.** It is better to raise a \
 well-evidenced issue the user can weigh and set aside than to stay silent on a real one — a user who sees \
 no flag assumes the category is clean and has no way to push back. This bias governs *whether* to raise, \
-not how hard the finding hits: keep severity and not_fixable conservative (Principle 2), and never raise a \
+not how hard the finding hits: keep severity and not_fixable conservative (General Analysis Principle 2 \
+above), and never raise a \
 finding the text does not ground. When an issue is a genuine judgment call, raise it framed as a question \
 for the user to resolve.
 - **Review the decisions, not the arithmetic.** What to measure, how to collect data, what to compare, \
