@@ -63,7 +63,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_AUTHOR_TOKEN }}
-          claude_args: --model claude-sonnet-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the adversarial test engineer. Read docs/team/sdet.md in full
             and follow it exactly — including its independence rules about what

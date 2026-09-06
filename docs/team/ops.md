@@ -43,7 +43,7 @@ A one-time manual step before the PM's first deploy — GitHub fine-grained PATs
 ## Cost knobs
 
 - **$0 guards before every Claude invocation** — `guard-eng-cycle.sh` and the SDET's own pre-flight check exit before spending anything if there's nothing to do (open PR already exists, no new merges since last run).
-- **`--max-turns` caps** on every workflow (`eng-cycle.yml` 120, `eng-revise.yml` 60, `adv-tests.yml` 60) and **`timeout-minutes`** job limits (75 / 45 / — respectively) bound worst-case spend per run regardless of guard logic.
+- **`--max-turns` caps** (120 on every Claude workflow — `eng-cycle.yml`, `eng-revise.yml`, `adv-tests.yml`, `sdet-revise.yml`) and **`timeout-minutes`** job limits (60 min on each) bound worst-case spend per run regardless of guard logic. The timeout is the primary runaway guard — no healthy run has ever approached it, while a turn cap can't see a hang inside a single turn; `--max-turns` is the loose secondary net.
 - **One-open-PR rule** halts the whole pipeline the moment Nicky is the bottleneck, rather than letting agents keep spending while work piles up unreviewed.
 - **Fly machine stops itself** after the entrypoint exits — compute cost is close to $0 idle; only the `pm_data` volume (~$0.15–$0.30/mo) is a standing cost.
 - Set a spend limit in the Anthropic Console as a last-resort backstop independent of any of the above.

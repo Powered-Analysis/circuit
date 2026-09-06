@@ -38,7 +38,7 @@ jobs:
        github.event.issue.pull_request != null &&
        github.event.issue.state == 'open')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Resolve PR state and head ref
         id: pr
@@ -89,7 +89,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
-          claude_args: --model claude-sonnet-5 --effort high --max-turns 45 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the adversarial test engineer responding to Nicky's review on
             advtest PR #${{ steps.pr.outputs.number }}. Read docs/team/sdet.md in
@@ -123,7 +123,7 @@ jobs:
        github.event.issue.state == 'open' &&
        contains(github.event.issue.labels.*.name, 'tests'))
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -142,7 +142,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
-          claude_args: --model claude-sonnet-5 --effort high --max-turns 45 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the adversarial test engineer responding to a standalone
             GitHub issue #${{ github.event.issue.number }} on circuit. This
