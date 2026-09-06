@@ -38,10 +38,9 @@
       background: #1a1a1a; border: 1px solid #333; border-radius: 4px;
       padding: 12px; margin-bottom: 10px;
     }
-    .finding .cat { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.1em; }
-    .finding .sev { display: inline-block; padding: 2px 8px; border-radius: 2px; font-size: 11px; font-weight: bold; margin: 4px 0; }
-    .finding .sev.critical { background: #7f1d1d; color: #fca5a5; }
-    .finding .sev.standard { background: #1c3557; color: #93c5fd; }
+    h3.tier { font-size: 13px; color: #e0e0e0; text-transform: uppercase; letter-spacing: 0.08em; margin: 18px 0 8px; border-bottom: 1px solid #333; padding-bottom: 4px; }
+    .finding .cat { display: inline-block; font-size: 11px; color: #93c5fd; background: #1c3557; border-radius: 2px; padding: 2px 8px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .finding .nf { display: inline-block; font-size: 11px; color: #fca5a5; background: #7f1d1d; border-radius: 2px; padding: 2px 8px; }
     .finding p { font-size: 13px; margin-top: 6px; }
     .finding .evidence { color: #9ca3af; font-size: 12px; margin-top: 4px; border-left: 2px solid #374151; padding-left: 8px; }
     .finding .guidance { color: #6ee7b7; font-size: 12px; margin-top: 4px; }
@@ -224,15 +223,20 @@
 
       const container = document.getElementById('findings-display');
       container.innerHTML = '';
-      const bycat = data.report?.findings_by_category || {};
-      for (const [cat, findings] of Object.entries(bycat)) {
-        if (!findings.length) continue;
-        for (const f of findings) {
+      const findings = data.report?.findings || [];
+      for (const [sev, label] of [['critical', 'Critical'], ['standard', 'Standard']]) {
+        const group = findings.filter(f => f.severity === sev);
+        if (!group.length) continue;
+        const h = document.createElement('h3');
+        h.className = 'tier';
+        h.textContent = label;
+        container.appendChild(h);
+        for (const f of group) {
           const d = document.createElement('div');
           d.className = 'finding';
+          const nf = f.not_fixable ? ' <span class="nf">not fixable</span>' : '';
           d.innerHTML = `
-            <div class="cat">${cat.replace(/_/g, ' ')}</div>
-            <span class="sev ${f.severity}">${f.severity}</span>
+            <span class="cat">${f.error_category.replace(/_/g, ' ')}</span>${nf}
             <p>${f.explanation}</p>
             <div class="evidence">${f.evidence}</div>
             <div class="guidance">Next step: ${f.next_step}</div>

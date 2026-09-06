@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 
-from app.models.output import AssembledReport, Finding, UnavailableCategory
+from app.models.output import AssembledReport, Finding, Severity, UnavailableCategory
 
 _STYLE = """
 body { font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; line-height: 1.5; }
@@ -20,6 +20,7 @@ h2 { font-size: 1.15rem; border-bottom: 1px solid #ddd; padding-bottom: 0.25rem;
 .finding.critical { border-left: 4px solid #b3261e; }
 .finding.standard { border-left: 4px solid #8a6d00; }
 .finding .label { font-weight: 600; }
+.cat-badge { display: inline-block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #555; background: #f0f0f0; border-radius: 3px; padding: 1px 6px; margin-bottom: 4px; }
 .disclaimer { font-style: italic; color: #555; margin-top: 1rem; }
 .empty { color: #777; }
 """
@@ -28,7 +29,9 @@ h2 { font-size: 1.15rem; border-bottom: 1px solid #ddd; padding-bottom: 0.25rem;
 def _finding_html(f: Finding) -> str:
     severity_class = html.escape(f.severity.value)
     not_fixable_suffix = " · not fixable" if f.not_fixable else ""
+    category_badge = _category_label(f.error_category.value)
     return f"""<div class="finding {severity_class}">
+<div class="cat-badge">{category_badge}</div>
 <div class="label">{html.escape(f.severity.value.capitalize())}{not_fixable_suffix} — {html.escape(f.remediation_outlook)}</div>
 <p><strong>Evidence:</strong> {html.escape(f.evidence)}</p>
 <p><strong>Explanation:</strong> {html.escape(f.explanation)}</p>
@@ -52,14 +55,23 @@ def render_report_html(report: AssembledReport) -> str:
     highest_severity = html.escape(report.highest_severity.value) if report.highest_severity else "None"
     disclaimer = html.escape(report.disclaimer)
 
-    category_sections: list[str] = []
-    for category, findings in report.findings_by_category.items():
-        label = _category_label(category)
-        if findings:
-            findings_html = "\n".join(_finding_html(f) for f in findings)
-        else:
-            findings_html = '<p class="empty">No findings.</p>'
-        category_sections.append(f"<h2>{label}</h2>\n{findings_html}")
+    severity_tiers = [(Severity.critical, "Critical"), (Severity.standard, "Standard")]
+    tier_sections: list[str] = []
+    for severity, label in severity_tiers:
+        tier_findings = [f for f in report.findings if f.severity == severity]
+        if not tier_findings:
+            continue
+        findings_html = "\n".join(_finding_html(f) for f in tier_findings)
+        tier_sections.append(f"<h2>{label} findings</h2>\n{findings_html}")
+
+    # Findings are now grouped by severity tier, not category, so a category that ran
+    # clean must be surfaced explicitly here — PRD 3 Per-Category Outcome States requires
+    # the "No finding" state to never be silently omitted.
+    no_finding_categories = [cat for cat, fs in report.findings_by_category.items() if not fs]
+    no_findings_html = ""
+    if no_finding_categories:
+        items = "\n".join(f"<li>{_category_label(cat)}</li>" for cat in no_finding_categories)
+        no_findings_html = f"<h2>Categories with no findings</h2>\n<ul>{items}</ul>"
 
     inconclusive_html = ""
     if report.inconclusive_categories:
@@ -90,7 +102,8 @@ def render_report_html(report: AssembledReport) -> str:
 <div><strong>Highest severity:</strong> {highest_severity}</div>
 </div>
 <div class="disclaimer">{disclaimer}</div>
-{"".join(category_sections)}
+{"".join(tier_sections)}
+{no_findings_html}
 {inconclusive_html}
 {unavailable_html}
 </body>

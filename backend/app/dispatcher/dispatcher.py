@@ -464,6 +464,7 @@ async def dispatch(
         "unavailable_categories": [u.model_dump() for u in report.unavailable_categories],
         "inconclusive_categories": [c.value for c in report.inconclusive_categories],
         "report": {
+            "findings": [f.model_dump() for f in report.findings],
             "findings_by_category": {
                 cat: [f.model_dump() for f in findings]
                 for cat, findings in report.findings_by_category.items()

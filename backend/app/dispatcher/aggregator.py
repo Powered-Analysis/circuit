@@ -4,6 +4,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from app.models.output import (
+    ALL_CATEGORIES,
     AssembledReport,
     Finding,
     ReviewerCategory,
@@ -36,16 +37,22 @@ def derive_verdict(findings: list[Finding]) -> Verdict:
 
 
 _SEVERITY_RANK = {Severity.critical: 0, Severity.standard: 1}
+_CATEGORY_RANK = {cat: i for i, cat in enumerate(ALL_CATEGORIES)}
 
 
 def _sort_findings(findings: list[Finding]) -> list[Finding]:
-    """PRD 3 Finding List sort: Severity descending, then Not Fixable first within a tier.
+    """PRD 3 Finding List sort: Severity descending, then Not Fixable first within a
+    severity tier, then canonical ReviewerCategory order as a deterministic tie-break.
 
-    Called per category (below), not over a merged list: PRD 3 defines the report as
-    "seven independently-sorted finding objects," not one aggregated object, so this is
-    the report's single authoritative sort — nothing re-sorts findings globally downstream.
+    Used both for the authoritative flat report.findings list (all three keys matter)
+    and for each findings_by_category list (where the category key is constant, so the
+    first two keys do all the ordering). Severity is the report's organizing principle;
+    category is a per-finding tie-break, never a grouping level that outranks severity.
     """
-    return sorted(findings, key=lambda f: (_SEVERITY_RANK[f.severity], not f.not_fixable))
+    return sorted(
+        findings,
+        key=lambda f: (_SEVERITY_RANK[f.severity], not f.not_fixable, _CATEGORY_RANK[f.error_category]),
+    )
 
 
 def assemble_report(
@@ -72,7 +79,8 @@ def assemble_report(
         else:
             findings_by_category[category.value] = []
 
-    verdict = derive_verdict(all_findings)
+    flat_findings = _sort_findings(all_findings)
+    verdict = derive_verdict(flat_findings)
 
     highest: Severity | None = None
     if all_findings:
@@ -87,6 +95,7 @@ def assemble_report(
         verdict=verdict,
         finding_count=len(all_findings),
         highest_severity=highest,
+        findings=flat_findings,
         findings_by_category=findings_by_category,
         inconclusive_categories=inconclusive,
         unavailable_categories=unavailable,
