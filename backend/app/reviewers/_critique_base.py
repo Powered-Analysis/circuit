@@ -106,6 +106,12 @@ claim about the world — and it is unavoidably subjective, carrying the analyst
 That subjectivity is the reason Circuit exists at all.
 
 ## General Review Principles
+- **Recall over precision when deciding whether to raise a finding.** It is better to raise a \
+well-evidenced issue the user can weigh and set aside than to stay silent on a real one — a user who sees \
+no flag assumes the category is clean and has no way to push back. This bias governs *whether* to raise, \
+not how hard the finding hits: keep severity and not_fixable conservative (Principle 2), and never raise a \
+finding the text does not ground. When an issue is a genuine judgment call, raise it framed as a question \
+for the user to resolve.
 - **Review the decisions, not the arithmetic.** What to measure, how to collect data, what to compare, \
 and how to interpret the result determine quality before any number is computed. Audit the reasoning that \
 led to the technique, not the technique itself.
@@ -149,8 +155,15 @@ nothing to flag — a clean pass is could_not_assess=false with an empty finding
 dataset is NOT grounds for could_not_assess=true — that is a standing v1 limitation you handle finding by \
 finding, not an insufficient-information outcome. Never set could_not_assess=true alongside any findings.
 
-PRECISION OVER RECALL: When in doubt, return an empty findings array. A false positive erodes trust \
-faster than a missed finding the user never sees. Flag only when evidence is directly present in the text.\
+RECALL OVER PRECISION: When you are genuinely unsure whether an issue matters, raise it rather than \
+staying silent — a well-evidenced question the user can weigh and dismiss beats a real error the user \
+never sees, since a user who sees no flag assumes the category is clean and has no way to disagree. This \
+bias governs *whether* to raise a finding, not how hard it hits: keep severity and not_fixable \
+conservative — a false "walk away" is the costliest error — and prefer lower severity with caveats over \
+higher severity on weaker evidence. It does not loosen evidence grounding: flag only what is directly \
+present in the text, and never invent an issue by misreading the submission (e.g., calling a method \
+undescribed when it is described) — that false positive is the kind that most damages trust. When the \
+evidence supports a genuine judgment call, frame the finding as a question for the user to resolve.\
 """
 
 # Appended (before _COMMON_STYLE_FOOTER) by the four PRD 6 computation-native reviewers only.

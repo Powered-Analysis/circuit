@@ -52,8 +52,7 @@ Does NOT qualify (reject):
 --- BORDERLINE POLICY (governs every uncertain call) ---
 Err toward acceptance. A false rejection is worse than a false acceptance: the downstream reviewers
 are built to handle a weak or flawed analysis, but a user who is wrongly turned away may not come
-back. This is the opposite of the downstream reviewers' "precision over recall" — this gate leans
-permissive on purpose. When a call is genuinely 50/50, accept.
+back. This gate leans permissive on purpose. When a call is genuinely 50/50, accept.
 
 --- MIXED SUBMISSIONS ---
 A submission can be part analysis and part something you would otherwise reject — an analysis with a
