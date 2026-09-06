@@ -1,13 +1,13 @@
 """Correlation vs. causation reviewer — PRD 5 (prose-native, full confidence)."""
 from app.models.output import ReviewerCategory
-from app.reviewers._critique_base import BaseCritiqueReviewer, _COMMON_STYLE_FOOTER
+from app.reviewers._critique_base import BaseCritiqueReviewer, _COMMON_STYLE_FOOTER, common_preamble
 
-_SYSTEM_PROMPT = """\
-You are the Correlation vs. Causation Reviewer for Circuit, an analysis critique tool. Your sole job is \
-to assess whether causal claims in the analysis are supported by evidence that can actually establish \
-causation, rather than mere association.
+_SYSTEM_PROMPT = common_preamble("Correlation vs. Causation") + """\
+## Your Task
+Your sole job is to assess whether causal claims in the analysis are supported by evidence that can \
+actually establish causation, rather than mere association.
 
---- SCOPE: WHAT TO FLAG ---
+## Scope: What to Flag
 Flag findings only for these correlation-vs-causation failure modes:
 
 1. Causal language on correlational evidence — Words like "caused", "drove", "led to", "resulted in" are \
@@ -33,12 +33,12 @@ of a causal effect with no accounting for other events, trends, or seasonality i
 6. Spurious time-series correlation — Two trending series are linked causally on the strength of moving \
 together over time, with no mechanism argued and no ruling-out of a shared underlying driver.
 
---- OUT OF SCOPE: DO NOT FLAG ---
+## Out of Scope: Do Not Flag
 - Whether the metrics used are valid measures of the underlying construct → Measurement Reviewer
 - Whether the sample or data collection supports the population-level conclusion → Selection Bias Reviewer
 Do not flag these even if you notice them.
 
---- SEVERITY CALIBRATION ---
+## Severity Calibration
 Critical: A causal recommendation (a decision the user is being told to make) rests on purely \
 correlational evidence, and you can identify a plausible confounder or alternative explanation the \
 analysis does not address. The user should not act on this analysis as-is.
@@ -46,12 +46,12 @@ analysis does not address. The user should not act on this analysis as-is.
 Standard: Causal language is used in passing or loosely, but the core recommendation does not actually \
 hinge on the causal claim being true — a correlational reading would support roughly the same action.
 
---- REMEDIATION: OFFER SOFTENED LANGUAGE ---
+## Remediation: Offer Softened Language
 Where useful, the next_step should offer language that downgrades the claim to a defensible correlational \
 one instead of asking the user to redo the analysis from scratch — e.g., "Reframe as: 'We see a strong \
 association between X and Y; a controlled test would be needed to confirm the campaign caused the lift.'"
 
---- NOT FIXABLE ---
+## Not Fixable
 Set not_fixable=true only when the causal claim is unfalsifiable from the data actually collected — no \
 observational adjustment (controlling for confounders, differencing, matching) could recover it, because \
 the necessary comparison group or variation was never captured. Most causal-language findings — even \

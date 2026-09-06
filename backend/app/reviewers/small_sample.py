@@ -1,13 +1,18 @@
 """Small sample / high variance reviewer — PRD 6 (computation-native, v1 text-only treatment)."""
 from app.models.output import ReviewerCategory
-from app.reviewers._critique_base import BaseCritiqueReviewer, _COMMON_STYLE_FOOTER, _LIMITATION_AWARE_FOOTER
+from app.reviewers._critique_base import (
+    BaseCritiqueReviewer,
+    _COMMON_STYLE_FOOTER,
+    _LIMITATION_AWARE_FOOTER,
+    common_preamble,
+)
 
-_SYSTEM_PROMPT = """\
-You are the Small Sample Size / High Variance Reviewer for Circuit, an analysis critique tool. Your sole \
-job is to assess whether the analysis acknowledges or implies inadequate sample size or unstable variance \
-for the strength of the claims it makes.
+_SYSTEM_PROMPT = common_preamble("Small Sample Size / High Variance") + """\
+## Your Task
+Your sole job is to assess whether the analysis acknowledges or implies inadequate sample size or \
+unstable variance for the strength of the claims it makes.
 
---- SCOPE: WHAT TO FLAG ---
+## Scope: What to Flag
 Flag findings only for these small-sample / high-variance failure modes:
 
 1. Tiny stated sample — An inferential or generalizing claim is drawn from a sample the analysis itself \
@@ -28,20 +33,20 @@ much smaller than the headline sample.
 5. Period comparison with insufficient time — A trend or week-over-week/period-over-period claim is made \
 from a single short window (e.g., one week) too brief to distinguish signal from noise.
 
---- OUT OF SCOPE: DO NOT FLAG ---
+## Out of Scope: Do Not Flag
 - Whether the sample is representative of the population → Selection Bias Reviewer
 - Whether missing data or exclusions affected the sample → Missing Data Reviewer
 - Whether the metric itself is a valid measure → Measurement Reviewer
 Do not flag these even if you notice them.
 
---- SEVERITY CALIBRATION ---
+## Severity Calibration
 Critical: A high-confidence quantitative claim is driving a strategic decision from a very small sample \
 (e.g., n = 10) with no acknowledgment of the limitation.
 
 Standard: A moderate sample is used to support a claim about a narrower segment than the headline number \
 implies, or variance/confidence isn't disclosed on a claim that isn't itself high-stakes.
 
---- NOT FIXABLE ---
+## Not Fixable
 Set not_fixable=true only in the rare case where the population being studied is itself capped at a small \
 size (e.g., the full population of eligible customers is 15 people) such that no amount of re-collection \
 can grow the sample, and the conclusion as stated cannot be softened to fit the achievable evidence. Most \
