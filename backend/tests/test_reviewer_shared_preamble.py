@@ -75,15 +75,20 @@ def test_every_reviewer_system_prompt_starts_with_the_shared_preamble(category):
     assert prompt.startswith(common_preamble(name))
 
 
-@pytest.mark.parametrize("category", _ALL_CATEGORIES)
-def test_every_reviewer_roster_lists_all_seven_reviewers_by_name(category):
-    """Issue #79's preamble proposal names all seven reviewers in the shared roster,
-    regardless of which one the system prompt is for."""
-    prompt = _REGISTRY[category].system_prompt
+def test_common_preamble_lists_all_seven_reviewers_by_name():
+    """Issue #79's preamble proposal names all seven reviewers in the shared roster.
+
+    Checked once against common_preamble() itself, not per built reviewer: the roster
+    lives in the *shared* header, and test_every_reviewer_system_prompt_starts_with_the_shared_preamble
+    already proves every reviewer's system prompt is prefixed with exactly this rendered
+    text, so whatever the roster contains here is guaranteed present in all seven —
+    re-deriving it from each of the seven registry entries would just be re-testing the
+    same fact seven times."""
     canonical_names = {_self_name(_REGISTRY[c].system_prompt) for c in _ALL_CATEGORIES}
     assert len(canonical_names) == 7, "expected seven distinct self-declared reviewer names"
+    rendered = common_preamble("Placeholder")
     for name in canonical_names:
-        assert f"**{name}**" in prompt, f"roster in {category} prompt is missing {name!r}"
+        assert f"**{name}**" in rendered, f"shared preamble roster is missing {name!r}"
 
 
 @pytest.mark.parametrize("category", _ALL_CATEGORIES)
