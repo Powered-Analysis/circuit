@@ -6,9 +6,14 @@ Governing spec: refs/circuit-prds/v1/prd2_input_handling_validation.md
   - "Input Constraints" (P0): min 1 char text-or-attachment; max 50,000 chars
     pasted text; 10 MB per-file cap; 5-attachment count cap; hard reject raw
     data files (CSV/Excel/JSON), unsupported extensions, blank submissions.
-  - "Accepted extensions" for analysis reports spans word processing, PDF/
-    fixed-layout, markdown/lightweight markup, and "other document formats"
-    (.tex/.latex, .odt, .wpd, .pages, .xps, .djvu, among many others).
+  - "Analysis report" (post pm/2026-09-03 ratification, per Nicky's #35
+    ruling and issue #46): accepted formats are exactly PDF, .docx, .rtf,
+    .txt/.text, and markdown/lightweight markup arriving as text/*. All other
+    document formats (.odt, .pages, .wpd, .xps, .djvu, .tex, and the long
+    tail) are rejected at Gate 1 with an honest conversion message rather
+    than accepted and left to fail downstream — see #75 (blocked cycle
+    issue) for narrowing `ACCEPTED_REPORT_MIME_TYPES` to match and for the
+    specific per-format rejection copy.
   - "Edge Cases": "Mixed pass/fail attachments (e.g., valid text + oversized
     figure) — entire submission is rejected with per-attachment feedback."
 
@@ -138,20 +143,19 @@ def test_raw_data_files_are_hard_rejected(mime_type, filename):
     assert rejection_type == "unsupported_file_type"
 
 
-# ── Accepted report extensions named explicitly in PRD 2 ────────────────────
-# PRD 2 lists a much larger set of accepted report extensions than the six
-# MIME types in `ACCEPTED_REPORT_MIME_TYPES` recognizes. These are the actual
-# MIME types Python's stdlib `mimetypes` registry (an authority independent
-# of this codebase) assigns to extensions the PRD explicitly names as
-# accepted: .odt, .wpd, .tex/.latex, .xps, .djvu, .dotx, .pages.
-#
-# SPEC-VS-CODE DISCREPANCY: PRD 2's Functional Requirements list these
-# extensions under "Analysis report" as P0-accepted, but
-# `ACCEPTED_REPORT_MIME_TYPES` (app/models/input.py) only recognizes
-# .pdf/.docx/.doc/.md/.txt/.rtf. Every other PRD-named report format is
-# hard-rejected by Gate 1 with "unsupported file type" — the opposite of
-# what the PRD promises. See PR body for detail; do not weaken this test to
-# match current behavior.
+# ── Long-tail report extensions PRD 2 explicitly excludes (post pm/2026-09-03
+#    ratification) ────────────────────────────────────────────────────────────
+# RESOLVED, not a discrepancy: this test previously asserted these extensions
+# should be *accepted*, tracking PRD 2's pre-ratification extension list.
+# Nicky's #35 ruling (2026-09-03) closed #46 (opened from a review comment on
+# this same PR) by ratifying a narrower "Analysis report" list into PRD 2 —
+# these formats are now spec'd as *rejected* at Gate 1 with an honest
+# conversion message, not accepted and left to fail downstream. `_gate1_validate`
+# already rejects them (as `unsupported_file_type`), so this direction of the
+# assertion now holds. The remaining gap — a specific per-format message
+# ("convert to PDF or .docx") instead of the current generic "unsupported file
+# type" — is #75's scope (open, blocked on the PRD PR that already merged;
+# not yet implemented), so it isn't asserted here.
 @pytest.mark.parametrize(
     "mime_type,filename",
     [
@@ -167,13 +171,14 @@ def test_raw_data_files_are_hard_rejected(mime_type, filename):
         ("application/vnd.apple.pages", "report.pages"),
     ],
 )
-def test_prd_named_report_extensions_are_accepted(mime_type, filename):
+def test_long_tail_report_extensions_are_rejected(mime_type, filename):
     inp = RawSubmissionInput(attachments=[_attachment(mime_type=mime_type, filename=filename)])
     ok, rejection_type, _ = _gate1_validate(inp)
-    assert ok, (
-        f"PRD 2 lists {filename!r} as an accepted analysis-report format, but Gate 1 "
-        f"rejected it as {rejection_type!r}"
+    assert not ok, (
+        f"Amended PRD 2 excludes {filename!r} from the ratified analysis-report "
+        f"list, but Gate 1 accepted it"
     )
+    assert rejection_type == "unsupported_file_type"
 
 
 # ── Mixed pass/fail attachments (PRD 2 Edge Cases: "Mixed pass/fail
