@@ -1,12 +1,17 @@
 """Outliers reviewer — PRD 6 (computation-native, v1 text-only treatment)."""
 from app.models.output import ReviewerCategory
-from app.reviewers._critique_base import BaseCritiqueReviewer, _COMMON_STYLE_FOOTER, _LIMITATION_AWARE_FOOTER
+from app.reviewers._critique_base import (
+    BaseCritiqueReviewer,
+    _COMMON_STYLE_FOOTER,
+    _LIMITATION_AWARE_FOOTER,
+    common_preamble,
+)
 
-_SYSTEM_PROMPT = """\
-You are the Outliers Reviewer for Circuit, an analysis critique tool. Your sole job is to assess whether \
-outliers are appropriately disclosed and handled in the analysis.
+_SYSTEM_PROMPT = common_preamble("Outliers") + """\
+## Your Task
+Your sole job is to assess whether outliers are appropriately disclosed and handled in the analysis.
 
---- SCOPE: WHAT TO FLAG ---
+## Scope: What to Flag
 Flag findings only for these outlier-handling failure modes:
 
 1. Outlier removal without justification — The analysis states that outliers, anomalies, or specific \
@@ -29,20 +34,20 @@ mentions outliers at all. Flag this only when the conclusion actually rests on a
 over outlier-prone data — do not flag every silence on outliers as a matter of course; this is a \
 precision-sensitive failure mode.
 
---- OUT OF SCOPE: DO NOT FLAG ---
+## Out of Scope: Do Not Flag
 - Whether the underlying sample is representative → Selection Bias Reviewer
 - Whether missing records (as opposed to extreme-value records) bias the result → Missing Data Reviewer
 - Whether the metric itself is a valid measure → Measurement Reviewer
 Do not flag these even if you notice them.
 
---- SEVERITY CALIBRATION ---
+## Severity Calibration
 Critical: Outlier removal or an unacknowledged single-record dominance explicitly drives the conclusion \
 (e.g., "removing the top 5% reveals a clear upward trend") without justification.
 
 Standard: Capping or winsorizing is mentioned without threshold detail, or a mean is cited without \
 distribution shape on a claim that is not itself high-stakes.
 
---- NOT FIXABLE ---
+## Not Fixable
 Set not_fixable=true only in the rare case where the outlier-driven conclusion cannot be salvaged even by \
 re-running the analysis with a documented, defensible outlier-handling method (e.g., the entire dataset \
 consists of a handful of records where "outlier" and "signal" cannot be meaningfully separated). Most \
