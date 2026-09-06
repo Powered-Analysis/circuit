@@ -58,6 +58,7 @@ jobs:
           echo "should_run=true" >> "$GITHUB_OUTPUT"
 
       - name: Run SDET
+        id: sdet
         if: steps.guard.outputs.should_run == 'true'
         uses: anthropics/claude-code-action@v1
         with:
@@ -86,6 +87,21 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
         run: scripts/team/post-issue-output.sh
+
+      # Records this run's outcome on the agent-log tracking issue and alerts
+      # Slack if the SDET ran green but opened no advtest/* PR and wrote no
+      # escalation. Gated on the SDET step succeeding, not always(): a crash
+      # is left to the failure alert below, so verify only runs on the green
+      # path.
+      - name: Verify agent output
+        if: steps.sdet.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+          MODE: advtest
+          AGENT_RAN: "true"
+        run: scripts/team/verify-agent-output.sh
 
       - name: Alert on failure
         if: failure()

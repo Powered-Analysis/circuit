@@ -65,6 +65,7 @@ jobs:
             --repo "${{ github.repository }}" --add-label in-progress
 
       - name: Run engineer
+        id: engineer
         if: steps.guard.outputs.should_run == 'true'
         uses: anthropics/claude-code-action@v1
         with:
@@ -91,6 +92,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
         run: scripts/team/post-issue-output.sh
+
+      # Records this run's outcome on the agent-log tracking issue and, on a
+      # "green but empty" run (agent exited 0 but opened no PR and wrote no
+      # escalation), alerts Slack and un-strands the claimed issue. Gated on
+      # the agent step *succeeding*, not always(): a genuine crash is left to
+      # the failure alert below and keeps in-progress for crash-resume, so
+      # verify only runs on the green path where a no-op can hide.
+      - name: Verify agent output
+        if: steps.engineer.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+          MODE: cycle
+          ISSUE_NUMBER: ${{ steps.guard.outputs.issue_number }}
+          AGENT_RAN: "true"
+        run: scripts/team/verify-agent-output.sh
 
       - name: Alert on failure
         if: failure()
