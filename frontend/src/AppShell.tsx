@@ -1,4 +1,5 @@
 import { useAuth } from './auth/AuthProvider'
+import { SubmissionPage } from './submission/SubmissionPage'
 
 export function AppShell() {
   const { user, signOut } = useAuth()
@@ -18,10 +19,8 @@ export function AppShell() {
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-2xl px-6 py-16 text-center">
-        <p className="text-sm text-slate-500">
-          The submission interface arrives in a later cycle.
-        </p>
+      <main>
+        <SubmissionPage />
       </main>
     </div>
   )
