@@ -67,13 +67,24 @@ def _gate1_validate(inp: RawSubmissionInput) -> tuple[bool, str, str]:
         return False, "empty_submission", "Please paste analysis text or upload a file."
     if len(inp.attachments) > MAX_ATTACHMENTS:
         return False, "too_many_attachments", f"Maximum {MAX_ATTACHMENTS} files per submission."
+    # PRD 2 Edge Cases: "Mixed pass/fail attachments ... entire submission is
+    # rejected with per-attachment feedback" — collect every failing
+    # attachment's reason instead of short-circuiting on the first, so a
+    # submission with several bad files names all of them in one message.
+    all_accepted = ACCEPTED_FIGURE_MIME_TYPES | ACCEPTED_REPORT_MIME_TYPES
+    failures: list[tuple[str, str]] = []
     for att in inp.attachments:
         if att.size_bytes > MAX_FILE_SIZE_BYTES:
-            return False, "file_too_large", f"'{att.filename}' exceeds the 10 MB file size limit."
-        all_accepted = ACCEPTED_FIGURE_MIME_TYPES | ACCEPTED_REPORT_MIME_TYPES
-        if att.mime_type not in all_accepted:
-            return False, "unsupported_file_type", f"'{att.filename}' has an unsupported file type."
-    return True, "", ""
+            failures.append(("file_too_large", f"'{att.filename}' exceeds the 10 MB file size limit."))
+        elif att.mime_type not in all_accepted:
+            failures.append(("unsupported_file_type", f"'{att.filename}' has an unsupported file type."))
+    if not failures:
+        return True, "", ""
+    if len(failures) == 1:
+        rejection_type, message = failures[0]
+        return False, rejection_type, message
+    combined_message = " ".join(message for _, message in failures)
+    return False, "invalid_attachments", combined_message
 
 
 async def _persist_attachments(pool: asyncpg.Pool, inp: RawSubmissionInput, gate1_ok: bool) -> None:
