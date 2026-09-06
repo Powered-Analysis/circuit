@@ -19,8 +19,15 @@ Governing spec: refs/circuit-prds/v1/prd3_report_output_format_severity_taxonomy
     single severity-sorted Finding List (see Report-Level Schema); the merged
     list exists only in the assembled report."
 
-Governing issue: #56 ("Conformance: derive_verdict returns needs_revision for
-standard-only findings"), closed by PR #90.
+Governing issues:
+  - #56 ("Conformance: derive_verdict returns needs_revision for standard-only
+    findings"), closed by PR #90.
+  - #63 ("Report contract: expose one globally severity-sorted findings
+    list"), closed by PR #92 — adds `AssembledReport.findings`, the flat,
+    globally-sorted list, kept alongside the per-category dict.
+  - #94 ("Pre-existing test failure: findings_by_category keys follow
+    dispatch order, not canonical category order"), closed by PR #95 — keys
+    `findings_by_category` in canonical `ReviewerCategory` order.
 
 `derive_verdict` and `assemble_report` (app/dispatcher/aggregator.py) are
 pure functions — no mocking needed, no network/DB boundary crossed.
@@ -181,3 +188,131 @@ def test_findings_by_category_follows_canonical_category_order_not_dispatch_orde
         "canonical category order regardless of dispatch order, but assemble_report's "
         "findings_by_category preserves reviewer_results iteration order instead"
     )
+
+
+def test_findings_by_category_keeps_canonical_order_including_no_findings_categories():
+    """Issue #94's fix re-keys findings_by_category into canonical order. Falsify it
+    against a category that reported `no_findings` (an empty list) interleaved among
+    populated ones out of canonical order — the empty category must keep its own
+    canonical slot, not be dropped or pushed to either end."""
+    reviewer_results = {
+        ReviewerCategory.outliers: _result(
+            ReviewerCategory.outliers, [_finding(ReviewerCategory.outliers)]
+        ),
+        ReviewerCategory.measurement: _result(ReviewerCategory.measurement, []),
+        ReviewerCategory.selection_bias: _result(
+            ReviewerCategory.selection_bias, [_finding(ReviewerCategory.selection_bias)]
+        ),
+    }
+
+    report = assemble_report(uuid4(), "session-1", reviewer_results)
+
+    assert list(report.findings_by_category.keys()) == [
+        ReviewerCategory.measurement.value,
+        ReviewerCategory.selection_bias.value,
+        ReviewerCategory.outliers.value,
+    ]
+    assert report.findings_by_category[ReviewerCategory.measurement.value] == []
+
+
+# ── Report-level flat Finding List (PRD 3 Report-Level Schema, issue #63,
+#    fixed by PR #92 / commit f00f02f) ───────────────────────────────────────
+
+def test_report_findings_is_flat_list_spanning_all_categories():
+    """Acceptance criterion: AssembledReport exposes a flat findings list, not just
+    the per-category dict."""
+    reviewer_results = {
+        ReviewerCategory.measurement: _result(
+            ReviewerCategory.measurement,
+            [_finding(ReviewerCategory.measurement, Severity.critical, True)],
+        ),
+        ReviewerCategory.outliers: _result(
+            ReviewerCategory.outliers,
+            [_finding(ReviewerCategory.outliers, Severity.standard, False)],
+        ),
+    }
+
+    report = assemble_report(uuid4(), "session-1", reviewer_results)
+
+    assert len(report.findings) == 2
+    assert {f.error_category for f in report.findings} == {
+        ReviewerCategory.measurement,
+        ReviewerCategory.outliers,
+    }
+
+
+def test_report_findings_sorted_by_severity_then_not_fixable_then_category():
+    """PRD 3 Finding List: 'sorted by Severity (descending), then by Not Fixable
+    (unfixable findings first) within a severity tier, then by canonical category
+    order ... as a deterministic tie-break.' Exercise all three keys together,
+    built out of both severity and dispatch order to falsify any single-key sort."""
+    reviewer_results = {
+        ReviewerCategory.outliers: _result(
+            ReviewerCategory.outliers,
+            [_finding(ReviewerCategory.outliers, Severity.critical, False)],
+        ),
+        ReviewerCategory.measurement: _result(
+            ReviewerCategory.measurement,
+            [_finding(ReviewerCategory.measurement, Severity.critical, True)],
+        ),
+        ReviewerCategory.selection_bias: _result(
+            ReviewerCategory.selection_bias,
+            [_finding(ReviewerCategory.selection_bias, Severity.standard, True)],
+        ),
+        ReviewerCategory.correlation_causation: _result(
+            ReviewerCategory.correlation_causation,
+            [_finding(ReviewerCategory.correlation_causation, Severity.standard, False)],
+        ),
+    }
+
+    report = assemble_report(uuid4(), "session-1", reviewer_results)
+
+    assert [f.error_category for f in report.findings] == [
+        ReviewerCategory.measurement,  # critical, not fixable
+        ReviewerCategory.outliers,  # critical, fixable
+        ReviewerCategory.selection_bias,  # standard, not fixable
+        ReviewerCategory.correlation_causation,  # standard, fixable
+    ]
+
+
+def test_report_findings_ties_broken_by_canonical_category_order():
+    """Same severity/fixability tier across three categories, dispatched out of
+    canonical order — the flat list (not just findings_by_category's keys) must
+    tie-break by canonical ReviewerCategory declaration order."""
+    reviewer_results = {
+        ReviewerCategory.data_visualization: _result(
+            ReviewerCategory.data_visualization,
+            [_finding(ReviewerCategory.data_visualization, Severity.standard, False)],
+        ),
+        ReviewerCategory.outliers: _result(
+            ReviewerCategory.outliers,
+            [_finding(ReviewerCategory.outliers, Severity.standard, False)],
+        ),
+        ReviewerCategory.measurement: _result(
+            ReviewerCategory.measurement,
+            [_finding(ReviewerCategory.measurement, Severity.standard, False)],
+        ),
+    }
+
+    report = assemble_report(uuid4(), "session-1", reviewer_results)
+
+    assert [f.error_category for f in report.findings] == [
+        ReviewerCategory.measurement,
+        ReviewerCategory.outliers,
+        ReviewerCategory.data_visualization,
+    ]
+
+
+def test_findings_by_category_retained_alongside_flat_findings():
+    """Acceptance criterion: 'Keeping findings_by_category alongside it is fine
+    ... the flat list is the authoritative render order.' Both must agree on the
+    same (sorted) findings for a single-category report."""
+    reviewer_results = {
+        ReviewerCategory.measurement: _result(
+            ReviewerCategory.measurement, [_finding(ReviewerCategory.measurement)]
+        ),
+    }
+
+    report = assemble_report(uuid4(), "session-1", reviewer_results)
+
+    assert report.findings_by_category[ReviewerCategory.measurement.value] == report.findings
