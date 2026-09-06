@@ -79,6 +79,18 @@ def assemble_report(
         else:
             findings_by_category[category.value] = []
 
+    # PRD 3 Finding List: canonical ReviewerCategory order is the deterministic
+    # cross-finding tie-break, so the per-category grouping is keyed in that order
+    # too — not the dispatcher's nondeterministic completion order (reviewer_results
+    # is filled by asyncio.as_completed). Re-key here rather than in the loop so only
+    # categories that actually reported (success/no_findings) appear, exactly as
+    # before; failed/inconclusive ones stay in their own lists below.
+    findings_by_category = {
+        cat.value: findings_by_category[cat.value]
+        for cat in ALL_CATEGORIES
+        if cat.value in findings_by_category
+    }
+
     flat_findings = _sort_findings(all_findings)
     verdict = derive_verdict(flat_findings)
 
