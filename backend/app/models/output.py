@@ -162,6 +162,7 @@ class AssembledReport(BaseModel):
     verdict: Verdict
     finding_count: int
     highest_severity: Severity | None
+    findings: list[Finding]  # PRD 3 Finding List: the authoritative flat render order, globally sorted (severity desc → not_fixable first → canonical category order). findings_by_category is retained for the chat agent / per-category outcome surfacing.
     findings_by_category: dict[str, list[Finding]]
     inconclusive_categories: list[ReviewerCategory] = []
     unavailable_categories: list[UnavailableCategory]
