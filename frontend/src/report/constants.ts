@@ -40,7 +40,7 @@ export function verdictSubhead(verdict: Verdict, findingCount: number): string {
     case 'needs_revision':
       return `${findingCount} findings require attention before use.`
     case 'usable':
-      return findingCount === 0 ? ZERO_FINDING_USABLE_SUBHEAD : 'Proceed — review caveats below.'
+      return findingCount === 0 ? ZERO_FINDING_USABLE_SUBHEAD : 'Proceed — review findings below.'
   }
 }
 
@@ -52,15 +52,6 @@ export function insufficientInformationHeadline(categoryLabel: string): string {
 export function technicalFailureHeadline(categoryLabel: string): string {
   return `${categoryLabel} review could not be completed — a technical error occurred`
 }
-
-// Sub-sentences beyond the verbatim headline above are this cycle's draft
-// copy (non-alarmist, restrained per brand voice) — worth a second look
-// against final Powered Analysis voice guidance, unlike the headlines above.
-export const INSUFFICIENT_INFORMATION_SUBTEXT =
-  "The underlying data would settle this one way or another. Resubmitting the same input won't change the outcome."
-
-export const TECHNICAL_FAILURE_SUBTEXT =
-  "This was a temporary problem on Circuit's end, not an issue with your submission."
 
 export const RESUBMIT_LABEL = 'Resubmit for review'
 
