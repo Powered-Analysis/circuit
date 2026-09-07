@@ -118,6 +118,57 @@ async def upload_report_html(request_id: UUID, html: str) -> str | None:
     return key
 
 
+async def _delete_object(bucket: str, key: str) -> bool:
+    """Deletes one Supabase Storage object, used by delete_user_data (PRD 9 Q9-1/Q9-2).
+
+    Returns False (never raises) when Storage is unconfigured or the delete
+    fails, so a caller can count/log storage failures without the destructive
+    DB deletion in delete_user_data ever being blocked by a Storage outage. A
+    404 is treated as success — an already-gone object still satisfies "it's
+    gone".
+    """
+    if not settings.supabase_url or not settings.supabase_secret_key:
+        return False
+
+    url = f"{settings.supabase_url}/storage/v1/object/{bucket}/{key}"
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.delete(
+                url,
+                headers={
+                    "apikey": settings.supabase_secret_key,
+                    "Authorization": f"Bearer {settings.supabase_secret_key}",
+                },
+            )
+    except httpx.HTTPError as exc:
+        logger.warning(
+            "Supabase Storage delete unreachable (bucket=%s, key=%s): %s",
+            bucket, key, exc,
+        )
+        return False
+
+    if resp.status_code == 200 or resp.status_code == 404:
+        return True
+
+    logger.warning(
+        "Supabase Storage delete failed (bucket=%s, key=%s): HTTP %d",
+        bucket, key, resp.status_code,
+    )
+    return False
+
+
+async def delete_attachment(key: str) -> bool:
+    """Deletes one uploaded attachment object by its in-bucket key (PRD 9 Q9-1/Q9-2)."""
+    return await _delete_object(settings.supabase_storage_bucket, key)
+
+
+async def delete_report_html(request_id: UUID) -> bool:
+    """Deletes a pre-rendered report HTML page (PRD 9 Q9-1/Q9-2), mirroring upload_report_html's key."""
+    key = f"{request_id}.html"
+    return await _delete_object(settings.supabase_reports_bucket, key)
+
+
 async def fetch_report_html(request_id: UUID) -> str | None:
     """Fetches a previously-persisted report HTML page, or None on 404/failure/unconfigured."""
     if not settings.supabase_url or not settings.supabase_secret_key:
