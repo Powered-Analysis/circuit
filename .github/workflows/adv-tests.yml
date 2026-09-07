@@ -57,6 +57,20 @@ jobs:
           fi
           echo "should_run=true" >> "$GITHUB_OUTPUT"
 
+      # Pre-install the Python toolchain + backend deps so the SDET never
+      # spends turns discovering uv/deps aren't set up. Mirrors backend-tests.yml.
+      - name: Set up uv
+        if: steps.guard.outputs.should_run == 'true'
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        if: steps.guard.outputs.should_run == 'true'
+        working-directory: backend
+        run: uv sync
+
       - name: Run SDET
         id: sdet
         if: steps.guard.outputs.should_run == 'true'
@@ -65,7 +79,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_AUTHOR_TOKEN }}
           display_report: true # agent's own report -> run Step Summary (the "why")
-          claude_args: --model claude-sonnet-5 --effort high --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 120 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the adversarial test engineer. Read docs/team/sdet.md in full
             and follow it exactly — including its independence rules about what

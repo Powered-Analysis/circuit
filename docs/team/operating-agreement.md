@@ -49,6 +49,13 @@ A cycle PR is done when:
 
 These supersede any PRD language that conflicts with them, and apply to every agent regardless of role:
 
+### You run non-interactively
+
+Every agent loop here executes as a one-shot GitHub Actions batch run (`claude-code-action`), not an interactive session. There is no main loop waiting to wake you: the run ends the instant you finish a turn with no pending tool call. So:
+
+- **Delegate to subagents synchronously.** Keep handing coding to `implementer` and review to `lgtm-reviewer` exactly as your role doc requires — but always as a blocking call whose result returns inline in the same turn. **Never pass `run_in_background`** to a subagent (or a Bash step) and then wait on it: a backgrounded task's completion can only notify an interactive session, so in CI you would end the run before its result ever lands.
+- **Never end a turn to wait for an event.** No notification, poll, or background task will re-invoke you — get every result you need inline, before you stop.
+
 ### No agent-authored tests in the implementation loop
 
 A test written in the same agentic loop as the code it tests only mirrors what that loop already believed about correctness — it can't catch a shared blind spot. So: **the engineer never writes or edits anything under `backend/tests/`**, not even to fix a broken import after a rename (that's a mechanical rebase and is the one narrow exception — see `sdet.md` for the boundary). All test authorship lives in the SDET's separate, spec-derived loop. This is why the engineer's subagent roster has no test-writer: `implementer.md` writes production code only, and `lgtm-reviewer.md` runs the *existing* suite but doesn't add to it.
@@ -90,3 +97,5 @@ Labels are kept truthful in real time — the PM is responsible for removing `in
 ## Escalation
 
 When an issue is ambiguous enough that reasonable implementations diverge, the engineer takes exactly **one** shot at asking a single, specific clarifying question — raised through its deferred-escalation output, since the cycle token cannot write the issue surface; the workflow applies the `needs-nicky` label and posts the comment — then moves to the next unblocked issue rather than stalling the whole pipeline on an answer. The PM surfaces aging `needs-nicky` items in the daily briefing with an age counter so silence has a visible cost instead of being invisible until launch week.
+
+**Never end a run empty.** Every agent run must finish having produced its expected output — a PR, a pushed revision, an issue comment, or a written escalation (`team-output/escalation.json`). If you reach a point where you cannot produce your normal output — blocked, out of scope, an unexpected environment failure — write an escalation saying why rather than ending silently. A green run that produced nothing is a failure disguised as a success: the post-run `verify-agent-output.sh` step will flag it to Slack and un-strand the claimed issue, but the escalation is how *you* leave Nicky an explanation instead of a mystery.

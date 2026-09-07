@@ -64,6 +64,21 @@ jobs:
           gh issue edit "${{ steps.guard.outputs.issue_number }}" \
             --repo "${{ github.repository }}" --add-label in-progress
 
+      # Pre-install the Python toolchain + backend deps so the agent never
+      # spends cycle turns discovering uv/deps aren't set up. Mirrors
+      # backend-tests.yml.
+      - name: Set up uv
+        if: steps.guard.outputs.should_run == 'true'
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        if: steps.guard.outputs.should_run == 'true'
+        working-directory: backend
+        run: uv sync
+
       - name: Run engineer
         id: engineer
         if: steps.guard.outputs.should_run == 'true'
@@ -72,7 +87,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_AUTHOR_TOKEN }}
           display_report: true # agent's own report -> run Step Summary (the "why")
-          claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer. Read docs/team/senior-engineer.md and
             docs/team/operating-agreement.md in full and follow them exactly.

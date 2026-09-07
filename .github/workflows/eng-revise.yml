@@ -85,6 +85,20 @@ jobs:
           echo "head_sha=$(echo "$PR_JSON" | jq -r .headRefOid)" >> "$GITHUB_OUTPUT"
           echo "activity=$(echo "$PR_JSON" | jq -r '(.comments|length) + (.reviews|length)')" >> "$GITHUB_OUTPUT"
 
+      # Pre-install the Python toolchain + backend deps so the agent never
+      # spends turns discovering uv/deps aren't set up. Mirrors backend-tests.yml.
+      - name: Set up uv
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'claude/')
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'claude/')
+        working-directory: backend
+        run: uv sync
+
       - name: Run engineer (revision pass)
         id: revise
         if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'claude/')
@@ -93,7 +107,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
           display_report: true # agent's own report -> run Step Summary (the "why")
-          claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer responding to Nicky's review on PR
             #${{ steps.pr.outputs.number }}. Follow the revision procedure in
@@ -160,6 +174,18 @@ jobs:
         run: |
           echo "activity=$(gh issue view "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --json comments --jq '.comments|length')" >> "$GITHUB_OUTPUT"
 
+      # Pre-install the Python toolchain + backend deps so the agent never
+      # spends turns discovering uv/deps aren't set up. Mirrors backend-tests.yml.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync
+
       - name: Run engineer (issue response)
         id: triage_run
         uses: anthropics/claude-code-action@v1
@@ -167,7 +193,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
           display_report: true # agent's own report -> run Step Summary (the "why")
-          claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer responding to a standalone GitHub
             issue #${{ github.event.issue.number }} on circuit. This is an
