@@ -10,15 +10,15 @@
 # stranded in-progress forever (e.g. #88). Nothing asserted the output existed.
 #
 # This runs after a *successful* agent step and makes the run's real outcome
-# observable. Per MODE it decides whether the expected output materialized,
-# appends one line to a durable "agent run log" tracking issue (found/created
-# by the `agent-log` label), and on a no-op raises a Slack alert and drops the
-# claimed issue's in-progress label so it isn't stranded and re-picked.
+# observable. Per MODE it decides whether the expected output materialized; on
+# a no-op it raises a Slack alert and drops the claimed issue's in-progress
+# label so it isn't stranded and re-picked. A productive run is silent - its
+# output is visible in the run itself.
 #
 # It deliberately does NOT reconstruct *why* the agent did nothing: the agent
 # steps set `display_report: true`, so the agent's own report is in the run's
-# GitHub Step Summary - the true source. The alert and log link there rather
-# than parsing a copy.
+# GitHub Step Summary - the true source. The alert links there rather than
+# parsing a copy.
 #
 # Runs on the reviser-tier credential (issues:write + pull-requests:read,
 # CIRCUIT_REVISER_TOKEN), never the agent's read-only author token - same
@@ -46,42 +46,12 @@ set -euo pipefail
 REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY not set}"
 MODE="${MODE:?MODE not set (cycle|advtest|revise|triage)}"
 RUN_URL="${GITHUB_SERVER_URL:-https://github.com}/${REPO}/actions/runs/${GITHUB_RUN_ID:-0}"
-NOW="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-TRACK_LABEL="agent-log"
 
 # The agent step never ran (guard chose not to spend) - nothing to verify.
 if [ "${AGENT_RAN:-}" != "true" ]; then
   echo "verify-agent-output.sh: AGENT_RAN != true - agent did not run, nothing to verify."
   exit 0
 fi
-
-# --- Durable run log -----------------------------------------------------
-# A single open issue carrying the `agent-log` label; every run appends one
-# comment. The label makes it findable without storing an id anywhere. It
-# holds no `cycle` label and isn't in the launch milestone, so the eng-cycle
-# guard never selects it, and bot-authored comments never re-trigger
-# eng-revise (those triggers require nickybell as the actor).
-find_or_create_tracking_issue() {
-  gh label create "$TRACK_LABEL" --repo "$REPO" --color ededed \
-    --description "Circuit agent run log (append-only outcome trail)" >/dev/null 2>&1 || true
-  local n
-  n=$(gh issue list --repo "$REPO" --label "$TRACK_LABEL" --state open --limit 5 \
-        --json number --jq '.[0].number // empty')
-  if [ -z "$n" ]; then
-    n=$(gh issue create --repo "$REPO" --label "$TRACK_LABEL" \
-          --title "Agent run log" \
-          --body $'Append-only outcome trail for the Claude agent workflows (eng-cycle, eng-revise, adv-tests, triage).\n\nEach comment is one run: its workflow, the outcome, and a link. Why the agent did what it did is in that run\'s GitHub Step Summary. Maintained automatically by `scripts/team/verify-agent-output.sh` — please leave open.' \
-        | grep -oE '[0-9]+$')
-  fi
-  echo "$n"
-}
-
-log_run() { # $1 = markdown line
-  local track
-  track=$(find_or_create_tracking_issue)
-  gh issue comment "$track" --repo "$REPO" --body "$1" >/dev/null
-  echo "verify-agent-output.sh: logged to agent-log issue #$track"
-}
 
 alert() { # $1 = message
   if [ -n "${SLACK_BOT_TOKEN:-}" ] && [ -n "${SLACK_CHANNEL_ID:-}" ]; then
@@ -191,10 +161,8 @@ context=""
 [ -n "$LABEL" ] && context=" · $LABEL"
 
 if [ "$NOOP" = "true" ]; then
-  log_run "🚫 **$WF**$context · green but no output — $DETAIL.$REMEDIATION Why: see the run's Step Summary. · [run]($RUN_URL) · $NOW"
   alert ":warning: *$WF* ran green but produced no output$context — $DETAIL.$REMEDIATION Why: see the run's Step Summary → $RUN_URL"
-  echo "verify-agent-output.sh: NO-OP detected for $WF$context"
+  echo "verify-agent-output.sh: NO-OP detected for $WF$context — $DETAIL"
 else
-  log_run "✅ **$WF**$context · $DETAIL · [run]($RUN_URL) · $NOW"
   echo "verify-agent-output.sh: OK - $WF$context ($DETAIL)"
 fi
