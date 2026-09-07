@@ -11,9 +11,13 @@
 #
 # This runs after a *successful* agent step and makes the run's real outcome
 # observable. Per MODE it decides whether the expected output materialized; on
-# a no-op it raises a Slack alert and drops the claimed issue's in-progress
-# label so it isn't stranded and re-picked. A productive run is silent - its
-# output is visible in the run itself.
+# a no-op it raises a Slack alert, drops the claimed issue's in-progress label
+# so it isn't stranded and re-picked, and EXITS NON-ZERO so the run shows red.
+# A green run that produced nothing is a failure disguised as a success
+# (operating-agreement.md § Escalation), and adv-tests.yml's guard derives its
+# merged-since watermark from the last run with conclusion=success - a no-op
+# counted as a success would silently drop those merges from ever being
+# tested. A productive run is silent - its output is visible in the run itself.
 #
 # It deliberately does NOT reconstruct *why* the agent did nothing: the agent
 # steps set `display_report: true`, so the agent's own report is in the run's
@@ -161,8 +165,9 @@ context=""
 [ -n "$LABEL" ] && context=" · $LABEL"
 
 if [ "$NOOP" = "true" ]; then
-  alert ":warning: *$WF* ran green but produced no output$context — $DETAIL.$REMEDIATION Why: see the run's Step Summary → $RUN_URL"
-  echo "verify-agent-output.sh: NO-OP detected for $WF$context — $DETAIL"
+  alert ":warning: *$WF* produced no output$context — $DETAIL.$REMEDIATION Why: see the run's Step Summary → $RUN_URL"
+  echo "verify-agent-output.sh: NO-OP detected for $WF$context — $DETAIL — failing the run" >&2
+  exit 1
 else
   echo "verify-agent-output.sh: OK - $WF$context ($DETAIL)"
 fi

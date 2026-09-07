@@ -104,11 +104,15 @@ CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:?CLAUDE_CODE_OAUTH_TOKEN not 
 # since git refuses to operate on a directory it doesn't own without it.
 # chown the mktemp parent, not just $OUT_DIR itself - traversal needs +x on
 # every path component, and mktemp -d creates that parent 0700 root:root.
+# CLAUDE_CODE_DISABLE_BACKGROUND_TASKS pins any subagent to the foreground:
+# in -p mode they default to background, and a one-shot run that stops to
+# wait for one ends with nothing written (docs/team/ops.md).
 chown -R pmuser:pmuser "$(dirname "$OUT_DIR")" "$PRD_REPO_PATH"
 runuser -u pmuser -- \
   env -i \
     PATH="$PATH" HOME="/home/pmuser" \
     CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" \
+    CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 \
     GH_TOKEN="$GH_TOKEN" GH_REPO="$GH_REPO" \
     OUT_DIR="$OUT_DIR" PRD_REPO_PATH="$PRD_REPO_PATH" \
     claude -p --model claude-fable-5 --effort high \
