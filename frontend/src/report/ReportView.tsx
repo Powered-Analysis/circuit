@@ -1,3 +1,4 @@
+import { ChatPanel } from '../chat/ChatPanel'
 import { SEVERITY_TIER_HEADINGS } from './constants'
 import { FindingCard } from './FindingCard'
 import { OutcomeStateNotice } from './OutcomeStateNotice'
@@ -72,6 +73,8 @@ export function ReportView({ report, onResubmit, onStartNewReview }: ReportViewP
           ))}
         </section>
       )}
+
+      <ChatPanel sessionId={report.session_id} requestId={report.request_id} />
 
       <div className="mt-10 flex justify-center">
         <button
