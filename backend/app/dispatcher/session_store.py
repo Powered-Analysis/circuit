@@ -20,6 +20,13 @@ class SessionState:
     response_queue: asyncio.Queue = field(default_factory=asyncio.Queue)
     turn_index: int = 0
 
+    def reset_chat(self) -> None:
+        """Drop the LLM-visible conversation so a "Start a new chat" begins fresh on
+        the same report (PRD 10 § Follow-Up). ``turn_index`` and the ``chat_log`` audit
+        trail are intentionally left monotonic/intact — the DB keeps the full record;
+        only the in-memory context window the agent sees is cleared."""
+        self.chat_history.clear()
+
 
 class SessionStore:
     def __init__(self) -> None:

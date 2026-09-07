@@ -23,6 +23,8 @@ export interface UseChatResult {
   chatError: string | null
   startersVisible: boolean
   sendMessage: (content: string, source: ChatMessageSource) => Promise<void>
+  /** Clears the server-side chat context and the local thread, restoring the starters. */
+  resetChat: () => Promise<void>
 }
 
 async function resolveAccessToken(): Promise<string | null> {
@@ -170,5 +172,39 @@ export function useChat({ sessionId, requestId }: UseChatOptions): UseChatResult
     [sessionId, status],
   )
 
-  return { messages, status, chatError, startersVisible, sendMessage }
+  const resetChat = useCallback(async () => {
+    // Only from an idle session — the UI hides/disables the control while a
+    // reply streams, but guard here too so a stray call can't clear mid-turn.
+    if (status !== 'active') return
+
+    try {
+      const headers = await getAuthHeaders()
+      const response = await fetch(apiUrl(`/api/sessions/${sessionId}/reset`), {
+        method: 'POST',
+        headers,
+      })
+      if (response.status === 404) {
+        // Session died server-side — same terminal state as a 404 on send.
+        setStatus('expired')
+        return
+      }
+      if (!response.ok) {
+        setChatError(GENERIC_CHAT_ERROR_MESSAGE)
+        return
+      }
+    } catch {
+      setChatError(GENERIC_CHAT_ERROR_MESSAGE)
+      return
+    }
+
+    // Server context is cleared — reset the panel to a fresh conversation with
+    // the starters back (PRD 10 "Start a new chat"; Nicky's decision on PR #116).
+    // The report above is untouched; prior turns are intentionally not preserved.
+    pendingAssistantIdRef.current = null
+    setMessages([])
+    setChatError(null)
+    setStartersVisible(true)
+  }, [sessionId, status])
+
+  return { messages, status, chatError, startersVisible, sendMessage, resetChat }
 }

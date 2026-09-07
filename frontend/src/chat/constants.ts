@@ -1,7 +1,7 @@
 export const CHAT_INPUT_LABEL = 'Ask about this review'
 
 export const CHAT_INPUT_PLACEHOLDER =
-  'Ask about a finding, the verdict, or how to explain this result to others…'
+  'Ask about a finding, how to explain this result to others, or anything else about this report.'
 
 export interface ChatStarter {
   key: string
@@ -28,5 +28,8 @@ export const CHAT_SESSION_EXPIRED_MESSAGE =
 
 export const COPY_LABEL = 'Copy'
 export const COPIED_LABEL = 'Copied'
+
+/** Clears the conversation and brings the starters back (PRD 10 "Start a new chat"). */
+export const START_NEW_CHAT_LABEL = 'Start a new chat'
 
 export const GENERIC_CHAT_ERROR_MESSAGE = "Circuit couldn't send that message. Please try again."
