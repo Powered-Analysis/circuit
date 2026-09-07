@@ -92,6 +92,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          display_report: true # agent's own report -> run Step Summary (the "why")
           claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer responding to Nicky's review on PR
@@ -103,7 +104,8 @@ jobs:
 
       # Records the outcome on the agent-log tracking issue and alerts Slack
       # if the revision pass ran green but pushed no commits and posted no
-      # reply on the PR. Gated on the revision step succeeding, not always():
+      # reply on the PR. Why is read from the run's Step Summary
+      # (display_report). Gated on the revision step succeeding, not always():
       # a crash surfaces as a failed run, not a misreported no-op.
       - name: Verify agent output
         if: steps.revise.outcome == 'success'
@@ -164,6 +166,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          display_report: true # agent's own report -> run Step Summary (the "why")
           claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer responding to a standalone GitHub
@@ -179,9 +182,9 @@ jobs:
             explaining why no action was taken.
 
       # Records the outcome on the agent-log tracking issue and, if the agent
-      # ran green but left no comment and opened no PR, alerts Slack and flags
-      # the issue needs-nicky. Gated on the issue-response step succeeding,
-      # not always(): a crash is a failed run, not a no-op.
+      # ran green but left no comment and opened no PR, alerts Slack. Why is
+      # read from the run's Step Summary (display_report). Gated on the
+      # issue-response step succeeding, not always(): a crash is a failed run.
       - name: Verify agent output
         if: steps.triage_run.outcome == 'success'
         env:

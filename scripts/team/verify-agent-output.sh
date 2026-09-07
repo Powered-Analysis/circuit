@@ -2,43 +2,41 @@
 # Post-run outcome verification for the Claude agent workflows (eng-cycle,
 # eng-revise, adv-tests, triage).
 #
-# THE GAP THIS CLOSES: the `anthropics/claude-code-action@v1` step exits 0
-# whenever the agent *process* finishes, regardless of whether it produced
-# the artifact it was asked for - a PR, a pushed revision, an issue comment,
-# or a deferred escalation. A "green but empty" run is therefore
-# indistinguishable from a productive one: no PR appears, the failure-alert
-# step never fires (it only runs on failure()), and a cycle issue that the
-# workflow already claimed sits stranded in `in-progress` forever with
-# nothing to show. This actually happened to issue #88.
+# THE GAP THIS CLOSES: claude-code-action exits 0 whenever the agent process
+# finishes, regardless of whether it produced its expected artifact - a PR, a
+# pushed revision, an issue comment, or a deferred escalation. A "green but
+# empty" run was therefore invisible: no PR appeared, the failure-alert step
+# never fired (it only runs on failure()), and a claimed cycle issue sat
+# stranded in-progress forever (e.g. #88). Nothing asserted the output existed.
 #
-# This script runs `if: always()` after the agent step and makes the run's
-# real outcome observable. It decides, per workflow MODE, whether the
-# expected output materialized, appends one line to a durable "agent run
-# log" tracking issue (found or created by the `agent-log` label), and on a
-# silent no-op raises a Slack alert and un-strands the claimed issue (drops
-# `in-progress`, adds `needs-nicky`) so the guard won't quietly re-pick and
-# re-burn it. A no-op does NOT fail the run - the tracking issue and the
-# alert are the state surface; a red X here would only double-fire the
-# separate failure-alert step and blur infra failures against agent no-ops.
+# This runs after a *successful* agent step and makes the run's real outcome
+# observable. Per MODE it decides whether the expected output materialized; on
+# a no-op it raises a Slack alert and drops the claimed issue's in-progress
+# label so it isn't stranded and re-picked. A productive run is silent - its
+# output is visible in the run itself.
+#
+# It deliberately does NOT reconstruct *why* the agent did nothing: the agent
+# steps set `display_report: true`, so the agent's own report is in the run's
+# GitHub Step Summary - the true source. The alert links there rather than
+# parsing a copy.
 #
 # Runs on the reviser-tier credential (issues:write + pull-requests:read,
-# CIRCUIT_REVISER_TOKEN), never the agent's own read-only author token -
-# same "privileged deterministic step disposes what the agent proposes"
-# pattern as post-issue-output.sh.
+# CIRCUIT_REVISER_TOKEN), never the agent's read-only author token - same
+# "privileged deterministic step disposes what the agent proposes" pattern as
+# post-issue-output.sh.
 #
 # Required env:
 #   MODE                cycle | advtest | revise | triage
-#   GH_TOKEN            issues:write + pull-requests:read (CIRCUIT_REVISER_TOKEN)
+#   GH_TOKEN            issues:write + pull-requests:read
 #   GITHUB_REPOSITORY   owner/repo
 #   GITHUB_SERVER_URL   e.g. https://github.com
 #   GITHUB_RUN_ID       for the run permalink
 # Optional env:
 #   SLACK_BOT_TOKEN, SLACK_CHANNEL_ID   anomaly alert (skipped if unset)
-#   AGENT_RAN           when not "true" the agent step didn't run (guard
-#                       skipped the spend); this script no-ops silently.
+#   AGENT_RAN           when not "true", the agent step didn't run; no-op silently.
 # Mode-specific env:
 #   cycle:   ISSUE_NUMBER
-#   advtest: (none beyond common)
+#   advtest: (none)
 #   revise:  PR_NUMBER  HEAD_SHA_BEFORE  ACTIVITY_BEFORE
 #   triage:  ISSUE_NUMBER  ACTIVITY_BEFORE
 #
@@ -48,43 +46,12 @@ set -euo pipefail
 REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY not set}"
 MODE="${MODE:?MODE not set (cycle|advtest|revise|triage)}"
 RUN_URL="${GITHUB_SERVER_URL:-https://github.com}/${REPO}/actions/runs/${GITHUB_RUN_ID:-0}"
-NOW="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-TRACK_LABEL="agent-log"
 
-# The agent step never ran (guard chose not to spend) - there is no outcome
-# to verify or record. Stay silent so the run log reflects only real work.
+# The agent step never ran (guard chose not to spend) - nothing to verify.
 if [ "${AGENT_RAN:-}" != "true" ]; then
   echo "verify-agent-output.sh: AGENT_RAN != true - agent did not run, nothing to verify."
   exit 0
 fi
-
-# --- Durable run log -----------------------------------------------------
-# A single open issue carrying the `agent-log` label. Every run appends one
-# comment; the label makes it findable without storing an id anywhere. It
-# holds no `cycle` label and isn't in the launch milestone, so the eng-cycle
-# guard never selects it, and bot-authored comments/edits never re-trigger
-# eng-revise (those triggers require nickybell as the actor).
-find_or_create_tracking_issue() {
-  gh label create "$TRACK_LABEL" --repo "$REPO" --color ededed \
-    --description "Circuit agent run log (append-only outcome trail)" >/dev/null 2>&1 || true
-  local n
-  n=$(gh issue list --repo "$REPO" --label "$TRACK_LABEL" --state open --limit 5 \
-        --json number --jq '.[0].number // empty')
-  if [ -z "$n" ]; then
-    n=$(gh issue create --repo "$REPO" --label "$TRACK_LABEL" \
-          --title "Agent run log" \
-          --body $'Append-only outcome trail for the Claude agent workflows (eng-cycle, eng-revise, adv-tests, triage).\n\nEach comment below is one run: its workflow, the outcome, and a link. Maintained automatically by `scripts/team/verify-agent-output.sh` — please leave this issue open.' \
-        | grep -oE '[0-9]+$')
-  fi
-  echo "$n"
-}
-
-log_run() { # $1 = markdown line
-  local track
-  track=$(find_or_create_tracking_issue)
-  gh issue comment "$track" --repo "$REPO" --body "$1" >/dev/null
-  echo "verify-agent-output.sh: logged to agent-log issue #$track"
-}
 
 alert() { # $1 = message
   if [ -n "${SLACK_BOT_TOKEN:-}" ] && [ -n "${SLACK_CHANNEL_ID:-}" ]; then
@@ -119,26 +86,21 @@ case "$MODE" in
       DETAIL="wrote an escalation (see the deferred-writes step)"
     elif [ "$issue_state" = "CLOSED" ]; then
       DETAIL="PR opened and already merged (issue #$ISSUE_NUMBER is closed)"
-      # Housekeeping: a merged PR closes the issue but the claim label lingers
-      # (the #21 stale-label gap). Drop it on the success path too.
+      # Housekeeping: a merged PR closes the issue but the claim label lingers.
       gh issue edit "$ISSUE_NUMBER" --repo "$REPO" --remove-label in-progress >/dev/null 2>&1 || true
     else
       NOOP=true
-      DETAIL="no PR, no escalation — issue #$ISSUE_NUMBER left claimed with nothing produced"
-      # Un-strand: drop the claim and flag for Nicky so the guard won't
-      # silently re-pick it next run and burn the same spend again.
-      gh issue edit "$ISSUE_NUMBER" --repo "$REPO" \
-        --remove-label in-progress --add-label needs-nicky >/dev/null 2>&1 \
-        && REMEDIATION=" Relabeled #$ISSUE_NUMBER needs-nicky (dropped in-progress)." \
-        || REMEDIATION=" (could not relabel #$ISSUE_NUMBER)"
+      DETAIL="no PR, no escalation"
+      # Un-strand: drop the claim so the guard won't silently re-pick it.
+      gh issue edit "$ISSUE_NUMBER" --repo "$REPO" --remove-label in-progress >/dev/null 2>&1 \
+        && REMEDIATION=" Dropped in-progress on #$ISSUE_NUMBER." \
+        || REMEDIATION=" (could not drop in-progress on #$ISSUE_NUMBER)"
     fi
     LABEL="issue #$ISSUE_NUMBER"
     WF="eng-cycle"
     ;;
 
   advtest)
-    # Same brake logic on the advtest/* prefix; adv-tests claims no issue, so
-    # a no-op is alert + log only.
     if [ "$(open_pr_on_prefix 'advtest/')" -gt 0 ]; then
       DETAIL="opened an advtest/* PR"
     elif escalated; then
@@ -152,9 +114,8 @@ case "$MODE" in
     ;;
 
   revise)
-    # A revision responds either with pushed commits (head SHA moves) or with
-    # posted comments/reviews ("answer every comment with a stated reason").
-    # No-op only when neither changed.
+    # A revision responds with pushed commits (head SHA moves) or a posted
+    # reply. No-op only when neither changed.
     PR_NUMBER="${PR_NUMBER:?revise mode requires PR_NUMBER}"
     pr_json=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid,comments,reviews 2>/dev/null || echo '{}')
     head_now=$(echo "$pr_json" | jq -r '.headRefOid // ""')
@@ -173,8 +134,7 @@ case "$MODE" in
 
   triage)
     # A standalone-issue response must end by commenting on the issue, and may
-    # also open a claude/* PR. No-op when the issue gained no comment and no
-    # claude/* PR references it.
+    # also open a claude/* PR. No-op when neither happened.
     ISSUE_NUMBER="${ISSUE_NUMBER:?triage mode requires ISSUE_NUMBER}"
     activity_now=$(gh issue view "$ISSUE_NUMBER" --repo "$REPO" --json comments --jq '.comments|length' 2>/dev/null || echo 0)
     linked_pr=$(gh pr list --repo "$REPO" --state all --search "#$ISSUE_NUMBER in:body" --json headRefName \
@@ -186,9 +146,6 @@ case "$MODE" in
     else
       NOOP=true
       DETAIL="no comment and no PR for issue #$ISSUE_NUMBER"
-      gh issue edit "$ISSUE_NUMBER" --repo "$REPO" --add-label needs-nicky >/dev/null 2>&1 \
-        && REMEDIATION=" Flagged #$ISSUE_NUMBER needs-nicky." \
-        || REMEDIATION=" (could not flag #$ISSUE_NUMBER)"
     fi
     LABEL="issue #$ISSUE_NUMBER"
     WF="triage"
@@ -204,10 +161,8 @@ context=""
 [ -n "$LABEL" ] && context=" · $LABEL"
 
 if [ "$NOOP" = "true" ]; then
-  log_run "🚫 **$WF**$context · green but no output — $DETAIL.$REMEDIATION · [run]($RUN_URL) · $NOW"
-  alert ":warning: *$WF* ran green but produced no output$context — $DETAIL.$REMEDIATION See $RUN_URL"
-  echo "verify-agent-output.sh: NO-OP detected for $WF$context"
+  alert ":warning: *$WF* ran green but produced no output$context — $DETAIL.$REMEDIATION Why: see the run's Step Summary → $RUN_URL"
+  echo "verify-agent-output.sh: NO-OP detected for $WF$context — $DETAIL"
 else
-  log_run "✅ **$WF**$context · $DETAIL · [run]($RUN_URL) · $NOW"
   echo "verify-agent-output.sh: OK - $WF$context ($DETAIL)"
 fi
