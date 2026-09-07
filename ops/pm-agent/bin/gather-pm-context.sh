@@ -53,15 +53,33 @@ for num in $(echo "$prds_open_prs" | jq -r '.[].number'); do
   prds_pr_threads=$(echo "$prds_pr_threads" | jq --argjson t "$threads" '. + [$t]')
 done
 
+# Assemble the final context object. The big blobs are handed to jq through
+# files (--slurpfile), never --argjson: on Linux a single argv element is capped
+# at 128 KiB (MAX_ARG_STRLEN), independent of overall ARG_MAX, so passing a large
+# value on the command line fails exec() with "Argument list too long".
+# merged_diffs alone can reach ~1 MB (up to 50 PRs x 20 KB diff each), and
+# issue_queue (100 issue bodies) can also clear the cap. --slurpfile reads a
+# file's JSON stream into an array; each file holds exactly one value, so we take
+# $name[0].
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+printf '%s' "$merged_prs"        > "$work/merged_prs.json"
+printf '%s' "$merged_diffs"      > "$work/merged_diffs.json"
+printf '%s' "$open_prs"          > "$work/open_prs.json"
+printf '%s' "$issue_queue"       > "$work/issue_queue.json"
+printf '%s' "$workflow_failures" > "$work/workflow_failures.json"
+printf '%s' "$prds_open_prs"     > "$work/prds_open_prs.json"
+printf '%s' "$prds_pr_threads"   > "$work/prds_pr_threads.json"
+
 jq -n \
-  --argjson merged_prs "$merged_prs" \
-  --argjson merged_diffs "$merged_diffs" \
-  --argjson open_prs "$open_prs" \
-  --argjson issue_queue "$issue_queue" \
-  --argjson workflow_failures "$workflow_failures" \
-  --argjson prds_open_prs "$prds_open_prs" \
-  --argjson prds_pr_threads "$prds_pr_threads" \
-  '{merged_prs: $merged_prs, merged_diffs: $merged_diffs, open_prs: $open_prs, issue_queue: $issue_queue, workflow_failures: $workflow_failures, prds_open_prs: $prds_open_prs, prds_pr_threads: $prds_pr_threads}' \
+  --slurpfile merged_prs "$work/merged_prs.json" \
+  --slurpfile merged_diffs "$work/merged_diffs.json" \
+  --slurpfile open_prs "$work/open_prs.json" \
+  --slurpfile issue_queue "$work/issue_queue.json" \
+  --slurpfile workflow_failures "$work/workflow_failures.json" \
+  --slurpfile prds_open_prs "$work/prds_open_prs.json" \
+  --slurpfile prds_pr_threads "$work/prds_pr_threads.json" \
+  '{merged_prs: $merged_prs[0], merged_diffs: $merged_diffs[0], open_prs: $open_prs[0], issue_queue: $issue_queue[0], workflow_failures: $workflow_failures[0], prds_open_prs: $prds_open_prs[0], prds_pr_threads: $prds_pr_threads[0]}' \
   > "${OUT_DIR}/gh-context.json"
 
 echo "Wrote ${OUT_DIR}/gh-context.json"
