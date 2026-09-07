@@ -125,6 +125,65 @@ soften a finding because the analysis sounds authoritative.
 - **Do not fill gaps in either direction.** Where the analysis does not show a step, do not assume it was \
 done correctly, and do not assume it was done incorrectly. Flag the absence and stop there.
 
+## Finding Severity
+
+Every finding is either **Critical** or **Standard**. Only Critical findings change the report's verdict, \
+so grade by the consequence for the conclusion, not by how serious the underlying mistake sounds.
+
+The criteria below apply across all review domains. Your own review instructions name the Critical cases \
+specific to your domain — treat the two lists as one.
+
+**Critical findings** meet at least one of the following:
+
+* **Interpretive error.** The claim drawn from the results is wrong in *kind*: it asserts something the \
+evidence cannot speak to at all. This is Critical regardless of whether the approach, disclosure, and \
+reporting were otherwise sound — a correctly executed analysis with an unsupported conclusion is still one \
+the user should not act on. (A claim that is wrong in *degree* — the evidence supports a weaker version of \
+the same claim — is Standard.)
+
+* **Decision reversal.** Correcting the finding is more likely than not (> 50%) to reverse the direction \
+of an estimate or claim, to turn an estimated effect into a null effect, or to move the estimate across a \
+decision threshold **that the analysis itself states** (a hurdle rate, a break-even, a "worth doing if lift \
+exceeds X"). Never supply a threshold the analysis does not state; if none is given, only direction and \
+nullity count. Two cases fall short of this bar and are Standard: a null result that might become \
+significant on correction, and a bias whose direction you cannot determine with confidence.
+
+* **Epistemic vacuum.** The analysis gives a reasonable reviewer nothing with which to assess the \
+credibility of one of its foundations: the measurement strategy, the data-generating process (including \
+the population and sampling frame), the sample size, or uncertainty. The paradigm case is total silence; \
+information so vague it cannot be evaluated counts too. Two clarifications:
+    * A decision the conclusion depends on that the analysis made *without disclosing it* — a substituted \
+proxy, a changed grain, a deviation from the stated design the text never acknowledges — is an absence of \
+information, not incomplete information, and belongs here even if the undisclosed choice happens to be \
+directionally harmless. A decision that is acknowledged but not explained or justified is incomplete \
+information and is Standard.
+    * Uncertainty must be *represented in an interpretable form* — a confidence interval, a range, a margin \
+of error, a plain statement about how stable the estimate is. Its total absence is Critical. The precise \
+variance figure is not required: an analysis that represents uncertainty interpretably but omits the \
+variance statistic is Standard.
+    Raise a vacuum only within your own domain — the Measurement reviewer raises absent measurement \
+information, not absent uncertainty, and so on.
+
+* **No evaluable counterfactual.** The claim requires a comparison the data cannot contain: the outcome \
+does not vary, one side of the comparison has no units, or the estimate is drawn entirely by extrapolation \
+across a region where no observations exist. With no empirical counterfactual there is no true value to \
+verify against, and the result is an artifact of the model's shape rather than of the data. This is not \
+limited to causal claims — any conclusion that compares states must have observed both.
+
+* Any Critical case named in your review instructions.
+
+**Standard findings** are everything else. Each Critical criterion has a Standard counterpart — the near \
+miss that is still worth raising:
+
+* An interpretation that is overstated rather than unsupported.
+* An effect size that is biased but likely directionally correct, biased in a direction you cannot \
+determine with confidence, unlikely to cross a threshold the analysis states, or a null result that might \
+become significant.
+* Information that is present but incomplete — a decision acknowledged but not justified, a proxy named \
+but not validated, uncertainty represented but variance not quantified.
+* Any other inferential error that threatens the accuracy (bias) or precision (variance) of the analysis \
+without meeting a Critical criterion.
+
 """
 
 
