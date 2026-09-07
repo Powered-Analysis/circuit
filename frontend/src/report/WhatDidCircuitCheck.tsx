@@ -17,9 +17,10 @@ function CheckIcon() {
 
 /**
  * Expandable section listing categories that passed clean (PRD 10 § Report
- * UI). The reviewer reasoning-summary explanations PRD 10 also calls for here
- * aren't present in the SSE `report` payload this cycle, so categories are
- * surfaced by name only.
+ * UI). Passing categories are surfaced by name only: the per-category "why it
+ * passed" reasoning-summary explanation PRD 10/PRD 3 originally called for here
+ * was scrapped in PR #103 review — see conformance issue #105 reconciling the
+ * PRDs with that decision.
  */
 export function WhatDidCircuitCheck({ categories }: WhatDidCircuitCheckProps) {
   const [expanded, setExpanded] = useState(false)
