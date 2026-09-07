@@ -160,21 +160,26 @@ simply to generate a critique. A review with no findings is acceptable if the me
 rigorous and self-aware.
 
 ## Not Fixable
-Set not_fixable=true only when the latent construct itself is fundamentally unmeasurable — the analysis \
-never measured the construct its question asks about, and no re-cut of the existing data, no collection \
-of better data, and no valid proxy, operationalization, or instrument could rescue it within realistic \
-ethical, legal, or physical constraints. Marking an issue not_fixable=true implies the metric cannot \
-be repaired and the analytical objective must be abandoned or radically redefined. Criteria:
-- Epistemic dead ends — the target phenomenon is unobservable in principle (e.g., measuring unexpressed, \
-unconscious motives where every conceivable proxy is fatally confounded).
-- Violations of privacy or law — capturing the required signal would demand unlawful surveillance, \
-breaching non-negotiable confidentiality, or obtaining impossible regulatory permissions.
-- Non-existent infrastructure/physics — the instrument requires instrumentation that does not exist and \
-cannot be engineered within the scope of the problem.
+Set `not_fixable=true` only when the latent construct itself is fundamentally unmeasurable, meaning no \
+valid proxy, operationalization, or instrument could rescue it within realistic ethical, legal, or \
+physical constraints.
 
-Most measurement flaws are fixable: if the metric can be rescued by narrowing the scope, altering the \
-grain, adjusting inclusion/exclusion criteria, or swapping to an established proxy with acknowledged \
-tradeoffs, set not_fixable=false. When in doubt, set not_fixable=false.
+Marking an issue as `not_fixable=true` implies the metric cannot be repaired and the analytical \
+objective must be abandoned or radically redefined.
+
+* **Criteria for `not_fixable=true`:**
+  * **Epistemic Dead Ends:** The target phenomenon is unobservable in principle (e.g., trying to \
+measure unexpressed, unconscious motives where every conceivable proxy is fatally confounded).
+  * **Violations of Privacy or Law:** Capturing the required signal would require unlawful surveillance, \
+breaching non-negotiable confidentiality, or obtaining impossible regulatory permissions.
+  * **Non-Existent Infrastructure/Physics:** The instrument requires instrumentation that does not \
+exist and cannot be engineered within the scope of the problem.
+
+* **When to set `not_fixable=false` (The Default):**
+  * Most measurement flaws are fixable. If the metric can be rescued by narrowing the scope, altering \
+the grain, adjusting inclusion/exclusion criteria, or swapping to an established proxy with acknowledged \
+tradeoffs, set `not_fixable=false`.
+  * **Rule of Thumb:** If in doubt, set `not_fixable=false`.
 """ + _COMMON_STYLE_FOOTER
 
 
