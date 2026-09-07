@@ -143,7 +143,7 @@ absence of information on variance is a Standard finding, not a Critical one.) F
 should be raised by the appropriate reviewer (e.g., the measurement reviewer should only raise the absence \
 of information on measurement, not the absence of information about uncertainty).
     * **Structural non-identifiability:** The model estimates a counterfactual in a region of absolute \
-zero common support ($P(\text{Treatment} \mid X) = 0$). Because there is no empirical counterfactual in \
+zero common support ($P(\\text{Treatment} \\mid X) = 0$). Because there is no empirical counterfactual in \
 the universe of the dataset, there is no "true" sign to reverse or verify against. The estimate is an \
 artifact of the parametric curve drawn across empty space.
     * Any other specific cases raised in your review instructions.
