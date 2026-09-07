@@ -14,7 +14,7 @@ import asyncio
 import json
 import logging
 import time
-from datetime import timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import asyncpg
@@ -331,11 +331,16 @@ async def dispatch(
         if status is None:
             await log_rate_limited(pool, inp.request_id)
             status = await get_status(pool, inp.user_id)
+            now = datetime.now(timezone.utc)
+            time_remaining = max(timedelta(0), status.resets_at - now)
+            total_minutes = int(time_remaining.total_seconds()) // 60
+            hours, minutes = divmod(total_minutes, 60)
             yield _sse("error", {
                 "code": "rate_limited",
                 "message": (
                     f"You've reached your daily limit of {status.limit} critiques. "
-                    "Your limit resets at midnight UTC. For a higher limit, contact the operator."
+                    f"Your limit resets at midnight UTC (in {hours}h {minutes}m). "
+                    "For a higher limit, contact the operator."
                 ),
                 "limit": status.limit,
                 "used": status.used,
