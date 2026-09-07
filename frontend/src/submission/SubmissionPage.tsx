@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { useAuth } from '../auth/AuthProvider'
+import { ReportView } from '../report/ReportView'
 import { PRIVACY_CONSENT_STORAGE_KEY } from './constants'
 import { LoadingState } from './LoadingState'
 import { PrivacyDisclosureModal } from './PrivacyDisclosure'
@@ -23,8 +24,8 @@ function readStoredConsent(userId: string | undefined): boolean {
 }
 
 /**
- * Orchestrates the single-page submission flow: form -> loading -> completion
- * placeholder (full report rendering is C12+), plus first-session privacy gating.
+ * Orchestrates the single-page submission flow: form -> loading -> report,
+ * plus first-session privacy gating.
  */
 export function SubmissionPage() {
   const { user } = useAuth()
@@ -54,21 +55,30 @@ export function SubmissionPage() {
   }
 
   if (submission.phase === 'complete') {
+    if (!submission.report) {
+      return (
+        <div className="mx-auto max-w-2xl px-6 py-16 text-center">
+          <h2 className="text-xl font-semibold text-slate-900">Review complete.</h2>
+          <p className="mt-2 text-sm text-slate-500">
+            The report couldn't be displayed. Please start a new review.
+          </p>
+          <button
+            type="button"
+            onClick={submission.resetForm}
+            className="mt-6 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
+          >
+            Start a new review
+          </button>
+        </div>
+      )
+    }
+
     return (
-      <div className="mx-auto max-w-2xl px-6 py-16 text-center">
-        <h2 className="text-xl font-semibold text-slate-900">Review complete.</h2>
-        <p className="mt-2 text-sm text-slate-500">
-          The full report view is arriving in a later cycle — this confirms your review ran
-          end-to-end.
-        </p>
-        <button
-          type="button"
-          onClick={submission.resetForm}
-          className="mt-6 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
-        >
-          Start a new review
-        </button>
-      </div>
+      <ReportView
+        report={submission.report}
+        onResubmit={() => void submission.submit()}
+        onStartNewReview={submission.resetForm}
+      />
     )
   }
 
