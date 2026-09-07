@@ -125,6 +125,33 @@ soften a finding because the analysis sounds authoritative.
 - **Do not fill gaps in either direction.** Where the analysis does not show a step, do not assume it was \
 done correctly, and do not assume it was done incorrectly. Flag the absence and stop there.
 
+## Finding Severity
+
+For each finding, evaluate whether it is "Critical" or "Standard" using the following guidelines:
+
+* **Critical findings** meet one or more of the following criteria:
+    * **Interpretive errors:** Cases where the approach, disclosure, and reporting by the analyst are \
+correct, but the interpretation of the results is incorrect, leading to a claim which is not supported by \
+the evidence.
+    * **Directionality reversal:** Correcting the finding has a high likelihood (> 50%) of reversing the \
+directionality of an estimate or claim, or of converting an estimated effect into a null effect.  (A null \
+result which may become significant upon correcting the finding is a Standard finding, not a Critical one.)
+    * **Epistemic vacuum:** The total absence of any information about the measurement strategy, data \
+generating process (including the population and sampling frame), sample size, or uncertainty. Without \
+this information, a reasonable reviewer would be unable to assess the credibility of the analysis. (The \
+absence of information on variance is a Standard finding, not a Critical one.) Findings in this category \
+should be raised by the appropriate reviewer (e.g., the measurement reviewer should only raise the absence \
+of information on measurement, not the absence of information about uncertainty).
+    * **Structural non-identifiability:** The model estimates a counterfactual in a region of absolute \
+zero common support ($P(\text{Treatment} \mid X) = 0$). Because there is no empirical counterfactual in \
+the universe of the dataset, there is no "true" sign to reverse or verify against. The estimate is an \
+artifact of the parametric curve drawn across empty space.
+    * Any other specific cases raised in your review instructions.
+* **Standard findings** are all other cases, including where interpretations are overstated, effect sizes \
+are biased but likely to be directionally correct, information about the measurement strategy, DGP, sample \
+size, or uncertainty is incomplete, or there are other inferential errors which threaten the accuracy \
+and/or precision of the analysis, but are not critical findings.
+
 """
 
 
