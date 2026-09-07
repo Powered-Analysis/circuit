@@ -65,11 +65,13 @@ jobs:
             --repo "${{ github.repository }}" --add-label in-progress
 
       - name: Run engineer
+        id: engineer
         if: steps.guard.outputs.should_run == 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_AUTHOR_TOKEN }}
+          display_report: true # agent's own report -> run Step Summary (the "why")
           claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer. Read docs/team/senior-engineer.md and
@@ -91,6 +93,24 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
         run: scripts/team/post-issue-output.sh
+
+      # Records this run's outcome on the agent-log tracking issue and, on a
+      # "green but empty" run (agent exited 0 but opened no PR and wrote no
+      # escalation), alerts Slack and drops the claimed issue's in-progress
+      # label so it isn't stranded. Why the agent did nothing is read from the
+      # run's Step Summary (display_report), not reconstructed here. Gated on
+      # the agent step *succeeding*, not always(): a genuine crash is left to
+      # the failure alert below and keeps in-progress for crash-resume.
+      - name: Verify agent output
+        if: steps.engineer.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+          MODE: cycle
+          ISSUE_NUMBER: ${{ steps.guard.outputs.issue_number }}
+          AGENT_RAN: "true"
+        run: scripts/team/verify-agent-output.sh
 
       - name: Alert on failure
         if: failure()

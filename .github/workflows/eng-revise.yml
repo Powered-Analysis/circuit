@@ -14,6 +14,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: read # triage snapshot reads issue comments with github.token
   pull-requests: read
 
 jobs:
@@ -72,12 +73,26 @@ jobs:
           git config submodule.refs/circuit-prds.url "https://x-access-token:${CIRCUIT_READ_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
           git submodule update --init --recursive refs/circuit-prds
 
+      # Snapshot the PR before the agent runs so the verify step can tell a
+      # real revision (new commits, or a posted reply) from a green no-op.
+      - name: Snapshot PR before revision
+        id: before
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'claude/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR_JSON=$(gh pr view "${{ steps.pr.outputs.number }}" --repo "${{ github.repository }}" --json headRefOid,comments,reviews)
+          echo "head_sha=$(echo "$PR_JSON" | jq -r .headRefOid)" >> "$GITHUB_OUTPUT"
+          echo "activity=$(echo "$PR_JSON" | jq -r '(.comments|length) + (.reviews|length)')" >> "$GITHUB_OUTPUT"
+
       - name: Run engineer (revision pass)
+        id: revise
         if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'claude/')
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          display_report: true # agent's own report -> run Step Summary (the "why")
           claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer responding to Nicky's review on PR
@@ -86,6 +101,24 @@ jobs:
             comment with a code change or a stated reason, re-run the existing
             test suite, and end with a feedback-to-commit map. Never touch
             anything under backend/tests/.
+
+      # Records the outcome on the agent-log tracking issue and alerts Slack
+      # if the revision pass ran green but pushed no commits and posted no
+      # reply on the PR. Why is read from the run's Step Summary
+      # (display_report). Gated on the revision step succeeding, not always():
+      # a crash surfaces as a failed run, not a misreported no-op.
+      - name: Verify agent output
+        if: steps.revise.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+          MODE: revise
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA_BEFORE: ${{ steps.before.outputs.head_sha }}
+          ACTIVITY_BEFORE: ${{ steps.before.outputs.activity }}
+          AGENT_RAN: "true"
+        run: scripts/team/verify-agent-output.sh
 
   # Standalone issues (not PR conversations). Routed to the engineer unless
   # labeled `tests`, which sdet-revise.yml's triage job handles instead. Runs
@@ -118,11 +151,22 @@ jobs:
           git config submodule.refs/circuit-prds.url "https://x-access-token:${CIRCUIT_READ_TOKEN}@github.com/Powered-Analysis/circuit-prds.git"
           git submodule update --init --recursive refs/circuit-prds
 
+      # Snapshot the issue's comment count before the agent runs so the
+      # verify step can tell a real response from a green no-op.
+      - name: Snapshot issue before triage
+        id: before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "activity=$(gh issue view "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --json comments --jq '.comments|length')" >> "$GITHUB_OUTPUT"
+
       - name: Run engineer (issue response)
+        id: triage_run
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          display_report: true # agent's own report -> run Step Summary (the "why")
           claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer responding to a standalone GitHub
@@ -136,3 +180,19 @@ jobs:
             issue from the PR. Never touch anything under backend/tests/. End
             by posting a comment on this issue summarizing what you did, or
             explaining why no action was taken.
+
+      # Records the outcome on the agent-log tracking issue and, if the agent
+      # ran green but left no comment and opened no PR, alerts Slack. Why is
+      # read from the run's Step Summary (display_report). Gated on the
+      # issue-response step succeeding, not always(): a crash is a failed run.
+      - name: Verify agent output
+        if: steps.triage_run.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+          MODE: triage
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ACTIVITY_BEFORE: ${{ steps.before.outputs.activity }}
+          AGENT_RAN: "true"
+        run: scripts/team/verify-agent-output.sh
