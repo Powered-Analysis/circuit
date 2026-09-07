@@ -32,23 +32,8 @@ export interface ProgressPayload {
   status: string
 }
 
-/**
- * Stream A `report` event payload. Kept loosely typed for the parts that are
- * out of scope for C11 (rendered in a later cycle) — only the fields this
- * cycle's completion placeholder actually reads are given precise types.
- */
-export interface ReportPayload {
-  session_id: string
-  request_id: string
-  verdict: string
-  finding_count: number
-  highest_severity: string | null
-  unavailable_categories: unknown[]
-  inconclusive_categories: string[]
-  report: unknown
-  permalink: string | null
-  disclaimer: string
-}
+/** Stream A `report` event payload — precise type owned by the report module (C12). */
+export type { ReportPayload } from '../report/types'
 
 /** GET /api/rate-limit response (`app/db/repos/rate_limits.py::RateLimitStatus`). */
 export interface RateLimitStatus {
