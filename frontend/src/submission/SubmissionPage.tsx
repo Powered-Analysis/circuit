@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { useAuth } from '../auth/AuthProvider'
+import { RESUBMIT_LABEL } from '../report/constants'
 import { ReportView } from '../report/ReportView'
 import { PRIVACY_CONSENT_STORAGE_KEY } from './constants'
 import { LoadingState } from './LoadingState'
@@ -56,18 +57,22 @@ export function SubmissionPage() {
 
   if (submission.phase === 'complete') {
     if (!submission.report) {
+      // Defensive fallback for a `complete` phase with no report payload. Like a
+      // per-category technical failure (ReportView `onResubmit`), this isn't the
+      // user's fault, so retain-and-retry: `submit()` re-runs the still-resident
+      // draft rather than making them re-enter it. (`resetForm` would wipe it.)
       return (
         <div className="mx-auto max-w-2xl px-6 py-16 text-center">
           <h2 className="text-xl font-semibold text-slate-900">Review complete.</h2>
           <p className="mt-2 text-sm text-slate-500">
-            The report couldn't be displayed. Please start a new review.
+            The report couldn't be displayed. Your submission is saved — resubmit to try again.
           </p>
           <button
             type="button"
-            onClick={submission.resetForm}
+            onClick={() => void submission.submit()}
             className="mt-6 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
           >
-            Start a new review
+            {RESUBMIT_LABEL}
           </button>
         </div>
       )
