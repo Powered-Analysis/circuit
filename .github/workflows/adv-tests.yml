@@ -79,6 +79,9 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_AUTHOR_TOKEN }}
           display_report: true # agent's own report -> run Step Summary (the "why")
+          # Pins the Agent tool to the foreground (subagents default to
+          # background in -p mode). See docs/team/ops.md.
+          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
           claude_args: --model claude-sonnet-5 --effort high --max-turns 120 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the adversarial test engineer. Read docs/team/sdet.md in full
@@ -103,12 +106,15 @@ jobs:
           GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
         run: scripts/team/post-issue-output.sh
 
-      # Records this run's outcome on the agent-log tracking issue and alerts
-      # Slack if the SDET ran green but opened no advtest/* PR and wrote no
-      # escalation. Why is read from the run's Step Summary (display_report).
-      # Gated on the SDET step succeeding, not always(): a crash is left to
-      # the failure alert below.
+      # Alerts Slack and fails the run if the SDET ran green but opened no
+      # advtest/* PR and wrote no escalation. Failing matters here beyond
+      # visibility: the guard above computes its merged-since watermark from
+      # the last *successful* run, so a green no-op would silently drop those
+      # merges from ever being tested. Why is read from the run's Step Summary
+      # (display_report). Gated on the SDET step succeeding, not always(): a
+      # crash is left to the failure alert below.
       - name: Verify agent output
+        id: verify
         if: steps.sdet.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
@@ -118,8 +124,10 @@ jobs:
           AGENT_RAN: "true"
         run: scripts/team/verify-agent-output.sh
 
+      # A no-op already posted its own, more specific alert from the verify
+      # step, so don't post a second generic one for that failure.
       - name: Alert on failure
-        if: failure()
+        if: failure() && steps.verify.outcome != 'failure'
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
