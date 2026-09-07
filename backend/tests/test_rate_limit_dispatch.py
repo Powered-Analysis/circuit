@@ -9,8 +9,13 @@ Governing spec: refs/circuit-prds/v1/prd8_rate_limiting_request_lifecycle.md
     countdown, and instructions to contact the operator for an override."
   - Core Experience: the at-limit canonical copy is "You've reached your daily
     limit of 10 critiques. Your limit resets at midnight UTC (in X hours Y
-    minutes). For a higher limit, contact the operator." — the parenthetical
-    countdown is part of the spec'd copy, not merely derivable client-side.
+    minutes)." — the parenthetical countdown is part of the spec'd copy, not
+    merely derivable client-side. PRD 8's text as written also appends "For a
+    higher limit, contact the operator.", but per Nicky's review on PR #101
+    (2026-09-07) that clause is no longer canonical going forward — her call,
+    arbitrating a spec ambiguity, pending PRD 8 text + dispatcher.py copy
+    catching up (tracked in issue #106). Only the countdown is asserted below;
+    this file no longer treats the operator-contact clause as spec'd copy.
   - Integration Points: "PRD 7 (Evaluation Framework) — rate limiting is
     skipped during the in-process eval-harness phase" — i.e. harness runs
     (RawSubmissionInput.user_id is None) never hit the rate-limit gate.
