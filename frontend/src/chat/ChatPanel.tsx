@@ -14,7 +14,9 @@ interface ChatPanelProps {
 /**
  * Orchestrates the post-report follow-up chat: thread, starters, input, and
  * the session-expired state (PRD 10 § Follow-Up Conversation Interface).
- * Visually subordinate to the report — single column, no horizontal scroll.
+ * Rendered in the report view's sticky right-hand column (see ReportView);
+ * stays visually subordinate to the report at ~30% width, single column.
+ * Outer placement/spacing is the parent column's concern, so no margin here.
  */
 export function ChatPanel({ sessionId, requestId }: ChatPanelProps) {
   const { messages, status, chatError, startersVisible, sendMessage } = useChat({ sessionId, requestId })
@@ -28,7 +30,7 @@ export function ChatPanel({ sessionId, requestId }: ChatPanelProps) {
   const inputDisabled = status !== 'active'
 
   return (
-    <section aria-labelledby="chat-heading" className="mt-8 rounded-lg border border-slate-200 bg-slate-50/60 p-5">
+    <section aria-labelledby="chat-heading" className="rounded-lg border border-slate-200 bg-slate-50/60 p-5">
       <h2 id="chat-heading" className="text-sm font-semibold text-slate-900">
         Follow-up
       </h2>

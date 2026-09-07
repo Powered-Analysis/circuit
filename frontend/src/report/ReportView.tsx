@@ -20,61 +20,79 @@ export function ReportView({ report, onResubmit, onStartNewReview }: ReportViewP
   const hasOutcomeNotices = report.inconclusive_categories.length > 0 || report.unavailable_categories.length > 0
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-10">
-      <ReportSummary
-        verdict={report.verdict}
-        findingCount={report.finding_count}
-        findings={report.report.findings}
-        disclaimer={report.disclaimer}
-      />
+    <div className="mx-auto max-w-5xl px-6 py-10">
+      {/*
+        Two-column report/chat split (~70/30) on large screens; the chat column is
+        sticky so a question that occurs mid-read stays reachable without scrolling
+        back down. This supersedes PRD 10's "chat below the report" layout per Nicky's
+        canonical decision on PR #116 (a PRD change is flagged to the PM — see #119).
+        Stacks to a single column (report, then chat) on narrow screens.
+      */}
+      <div className="lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:gap-8">
+        <div>
+          <ReportSummary
+            verdict={report.verdict}
+            findingCount={report.finding_count}
+            findings={report.report.findings}
+            disclaimer={report.disclaimer}
+          />
 
-      {(['critical', 'standard'] as const).map((severity) => {
-        const entries = tiers[severity]
-        if (entries.length === 0) return null
-        return (
-          <section key={severity} className="mt-8" aria-labelledby={`${severity}-findings-heading`}>
-            <h2
-              id={`${severity}-findings-heading`}
-              className="text-xs font-semibold uppercase tracking-wide text-slate-500"
-            >
-              {SEVERITY_TIER_HEADINGS[severity]}
-            </h2>
-            <div className="mt-3 space-y-4">
-              {entries.map(({ finding, categoryIndex }) => (
-                <FindingCard
-                  key={`${finding.error_category}-${categoryIndex}`}
-                  finding={finding}
-                  requestId={report.request_id}
-                  categoryIndex={categoryIndex}
+          {(['critical', 'standard'] as const).map((severity) => {
+            const entries = tiers[severity]
+            if (entries.length === 0) return null
+            return (
+              <section key={severity} className="mt-8" aria-labelledby={`${severity}-findings-heading`}>
+                <h2
+                  id={`${severity}-findings-heading`}
+                  className="text-xs font-semibold uppercase tracking-wide text-slate-500"
+                >
+                  {SEVERITY_TIER_HEADINGS[severity]}
+                </h2>
+                <div className="mt-3 space-y-4">
+                  {entries.map(({ finding, categoryIndex }) => (
+                    <FindingCard
+                      key={`${finding.error_category}-${categoryIndex}`}
+                      finding={finding}
+                      requestId={report.request_id}
+                      categoryIndex={categoryIndex}
+                    />
+                  ))}
+                </div>
+              </section>
+            )
+          })}
+
+          {cleanPasses.length > 0 && <WhatDidCircuitCheck categories={cleanPasses} />}
+
+          {hasOutcomeNotices && (
+            <section className="mt-8 space-y-3" aria-labelledby="category-outcomes-heading">
+              <h2 id="category-outcomes-heading" className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Category outcomes
+              </h2>
+              {report.inconclusive_categories.map((category) => (
+                <OutcomeStateNotice key={category} kind="inconclusive" category={category} />
+              ))}
+              {report.unavailable_categories.map((unavailable) => (
+                <OutcomeStateNotice
+                  key={unavailable.category}
+                  kind="unavailable"
+                  category={unavailable.category}
+                  onResubmit={onResubmit}
                 />
               ))}
-            </div>
-          </section>
-        )
-      })}
+            </section>
+          )}
+        </div>
 
-      {cleanPasses.length > 0 && <WhatDidCircuitCheck categories={cleanPasses} />}
-
-      {hasOutcomeNotices && (
-        <section className="mt-8 space-y-3" aria-labelledby="category-outcomes-heading">
-          <h2 id="category-outcomes-heading" className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-            Category outcomes
-          </h2>
-          {report.inconclusive_categories.map((category) => (
-            <OutcomeStateNotice key={category} kind="inconclusive" category={category} />
-          ))}
-          {report.unavailable_categories.map((unavailable) => (
-            <OutcomeStateNotice
-              key={unavailable.category}
-              kind="unavailable"
-              category={unavailable.category}
-              onResubmit={onResubmit}
-            />
-          ))}
-        </section>
-      )}
-
-      <ChatPanel sessionId={report.session_id} requestId={report.request_id} />
+        {/*
+          `lg:self-start` keeps this cell at content height so `lg:sticky` tracks the
+          full scroll of the taller report column; the max-height + overflow let a long
+          conversation scroll within the pinned panel instead of running off-screen.
+        */}
+        <aside className="mt-8 lg:mt-0 lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
+          <ChatPanel sessionId={report.session_id} requestId={report.request_id} />
+        </aside>
+      </div>
 
       <div className="mt-10 flex justify-center">
         <button
