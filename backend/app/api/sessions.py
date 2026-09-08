@@ -72,3 +72,21 @@ async def send_message(
     asyncio.create_task(process_message(state, body.content, source=body.source))
 
     return Response(status_code=202)
+
+
+@router.post("/api/sessions/{session_id}/reset", status_code=204)
+async def reset_session(
+    session_id: str, user: AuthenticatedUser = Depends(require_user)
+):
+    """Clear the in-memory chat context so the user can start a fresh conversation
+    grounded on the same report (PRD 10 § Follow-Up — "Start a new chat", per Nicky's
+    decision on PR #116). Only the LLM-visible history is cleared; the chat_log audit
+    trail and the monotonic turn_index stay intact, so the DB keeps the full record
+    while the user simply loses the prior turns in-session. A dead session 404s, the
+    same terminal state as sending a message to one."""
+    state = session_store.get(session_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Session not found or expired.")
+
+    state.reset_chat()
+    return Response(status_code=204)
