@@ -13,7 +13,7 @@ async def list_user_reports(pool: asyncpg.Pool, user_id: UUID) -> list[asyncpg.R
             """
             SELECT critique_log.request_id, submissions.submitted_at,
                    critique_log.verdict, critique_log.finding_count,
-                   critique_log.highest_severity
+                   critique_log.highest_severity, submissions.share_slug
             FROM submissions
             JOIN critique_log ON critique_log.request_id = submissions.request_id
             WHERE submissions.user_id = $1 AND critique_log.status = 'complete'

@@ -224,3 +224,13 @@ ALTER TABLE submissions  ADD COLUMN IF NOT EXISTS app_version TEXT;
 ALTER TABLE context_log  ADD COLUMN IF NOT EXISTS prompt_hash TEXT;
 ALTER TABLE reviewer_log ADD COLUMN IF NOT EXISTS prompt_hash TEXT;
 ALTER TABLE chat_log     ADD COLUMN IF NOT EXISTS prompt_hash TEXT;
+
+-- share_slug: opt-in public share link for a report (PRD 10 § Report Recovery,
+-- Nicky canonical decision on PR #128 — see conformance issue re: PRD 9 copy).
+-- NULL until the owner mints a link on demand; a set slug makes the report's
+-- stored HTML fetchable at GET /s/{share_slug} with no auth and no secret in
+-- the URL. token_urlsafe(24) is unguessable, so the unique index is integrity
+-- insurance, not the access control.
+ALTER TABLE submissions  ADD COLUMN IF NOT EXISTS share_slug TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_submissions_share_slug
+    ON submissions (share_slug) WHERE share_slug IS NOT NULL;
