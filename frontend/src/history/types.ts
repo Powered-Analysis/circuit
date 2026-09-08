@@ -8,4 +8,6 @@ export interface ReportSummaryItem {
   finding_count: number
   highest_severity: Severity | null
   permalink: string
+  /** Public share path (`/s/{slug}`), or null until the owner mints a link. */
+  share_url: string | null
 }
