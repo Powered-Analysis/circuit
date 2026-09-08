@@ -91,28 +91,25 @@ def test_common_preamble_lists_all_seven_reviewers_by_name():
         assert f"**{name}**" in rendered, f"shared preamble roster is missing {name!r}"
 
 
-@pytest.mark.parametrize(
-    "category",
-    [c for c in _ALL_CATEGORIES if c is not ReviewerCategory.measurement],
-)
+@pytest.mark.parametrize("category", _ALL_CATEGORIES)
 def test_out_of_scope_cross_references_use_canonical_roster_names(category):
     """CLAUDE.md's stated invariant: 'The roster names must match each reviewer's
     self-name and its Out of Scope cross-references' — a stray/renamed cross-reference
     (e.g. an old 'Small Sample Reviewer' name after a rename) would point the model at
     a sibling that doesn't match the roster it was just shown.
 
-    ARBITRATION (PR #120, Nicky's 2026-09-07 comment): `measurement` is carved out of
-    this parametrization because issue #89's canonical prompt (installed by PR #113)
-    has no `## Out of Scope` section and zero `-> X Reviewer` cross-references at all —
-    Nicky arbitrated that this prompt is canonical and asked the PM to update the specs
-    (PRD 5, and by extension this CLAUDE.md invariant) to match, rather than treating
-    the prompt as deficient. Do not re-add `measurement` to this parametrization on this
-    loop's own judgment; only a fresh arbitration or a landed code change should move it
-    back in."""
+    CORRECTED (PR #120, Nicky's 2026-09-08 comment): the CLAUDE.md sentence only
+    constrains cross-references *if* a reviewer has any — it does not require every
+    reviewer to carry a `→ X Reviewer` cross-reference in the first place. The original
+    version of this test asserted `referenced` was non-empty, which was too strict, and
+    then had to carve `measurement` out of the parametrization as a special case once
+    issue #89's canonical prompt shipped with zero cross-references. Dropping the
+    non-empty assertion makes the check vacuously (and correctly) pass for any reviewer
+    with no cross-references, so `measurement` no longer needs an exception — it's
+    parametrized over every category again."""
     canonical_names = {_self_name(_REGISTRY[c].system_prompt) for c in _ALL_CATEGORIES}
     prompt = _REGISTRY[category].system_prompt
     referenced = re.findall(r"→\s*(.+?) Reviewer\b", prompt)
-    assert referenced, f"expected at least one '→ X Reviewer' cross-reference in {category}"
     for name in referenced:
         if name == "other":
             continue  # generic catch-all ("-> other reviewers"), not a specific sibling name
