@@ -1,13 +1,52 @@
+import { useState } from 'react'
+
 import { useAuth } from './auth/AuthProvider'
+import { HistoryView } from './history/HistoryView'
 import { SubmissionPage } from './submission/SubmissionPage'
+
+type ShellView = 'submit' | 'history'
+
+interface NavButtonProps {
+  active: boolean
+  onClick: () => void
+  children: string
+}
+
+function NavButton({ active, onClick, children }: NavButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? 'page' : undefined}
+      className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 ${
+        active ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
 
 export function AppShell() {
   const { user, signOut } = useAuth()
+  // Lifted here (rather than into SubmissionPage/HistoryView) so switching
+  // views never unmounts SubmissionPage — see the `hidden` render below.
+  const [view, setView] = useState<ShellView>('submit')
 
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
-        <h1 className="text-lg font-semibold text-slate-900">Circuit</h1>
+        <div className="flex items-center gap-6">
+          <h1 className="text-lg font-semibold text-slate-900">Circuit</h1>
+          <nav aria-label="Primary" className="flex items-center gap-1">
+            <NavButton active={view === 'submit'} onClick={() => setView('submit')}>
+              New review
+            </NavButton>
+            <NavButton active={view === 'history'} onClick={() => setView('history')}>
+              Your reports
+            </NavButton>
+          </nav>
+        </div>
         <div className="flex items-center gap-4 text-sm text-slate-600">
           <span>Signed in as {user?.email}</span>
           <button
@@ -20,7 +59,15 @@ export function AppShell() {
         </div>
       </header>
       <main>
-        <SubmissionPage />
+        {/*
+          Always mounted so an in-flight review/report survives a trip to the
+          history view and back (PRD 10 "no idle timeout" / session persistence
+          spirit) — only `HistoryView` remounts per visit, refetching each time.
+        */}
+        <div hidden={view !== 'submit'}>
+          <SubmissionPage />
+        </div>
+        {view === 'history' && <HistoryView />}
       </main>
     </div>
   )
