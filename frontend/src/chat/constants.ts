@@ -8,11 +8,14 @@ export interface ChatStarter {
   text: string
 }
 
+// Two result-level starters (PRD 10 § Follow-Up Conversation Interface, lines
+// 110–112). Neither needs a "which finding?" turn: the verdict is explained by
+// the deterministic summary subtext and per-finding questions enter via each
+// card's "Chat about this finding" button (both PRD 10, tracked in #125), not
+// by a starter. (Nicky's decision on PR #116, ratified in #123 / circuit-prds#32.)
 /** Verbatim starter copy, in order (PRD 10 § Follow-Up Conversation Interface). */
 export const CHAT_STARTERS: ChatStarter[] = [
-  { key: 'verdict', text: 'How did you determine this verdict?' },
-  { key: 'explain-finding', text: 'Explain a finding in more detail.' },
-  { key: 'resolve-finding', text: 'Help me resolve a finding.' },
+  { key: 'focus', text: 'Where should I focus first?' },
   { key: 'communicate', text: 'How do I communicate about this result?' },
 ]
 

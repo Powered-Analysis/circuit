@@ -5,7 +5,7 @@ interface ChatStartersProps {
   disabled: boolean
 }
 
-/** Four static starter chips (PRD 10 § Follow-Up Conversation Interface). */
+/** Two static starter chips (PRD 10 § Follow-Up Conversation Interface). */
 export function ChatStarters({ onSelect, disabled }: ChatStartersProps) {
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label="Suggested questions">
