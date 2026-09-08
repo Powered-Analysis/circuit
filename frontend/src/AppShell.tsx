@@ -2,9 +2,10 @@ import { useState } from 'react'
 
 import { useAuth } from './auth/AuthProvider'
 import { HistoryView } from './history/HistoryView'
+import { SettingsView } from './settings/SettingsView'
 import { SubmissionPage } from './submission/SubmissionPage'
 
-type ShellView = 'submit' | 'history'
+type ShellView = 'submit' | 'history' | 'settings'
 
 interface NavButtonProps {
   active: boolean
@@ -45,6 +46,9 @@ export function AppShell() {
             <NavButton active={view === 'history'} onClick={() => setView('history')}>
               Your reports
             </NavButton>
+            <NavButton active={view === 'settings'} onClick={() => setView('settings')}>
+              Settings
+            </NavButton>
           </nav>
         </div>
         <div className="flex items-center gap-4 text-sm text-slate-600">
@@ -68,6 +72,7 @@ export function AppShell() {
           <SubmissionPage />
         </div>
         {view === 'history' && <HistoryView />}
+        {view === 'settings' && <SettingsView />}
       </main>
     </div>
   )

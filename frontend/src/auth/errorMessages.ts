@@ -1,4 +1,7 @@
-export function toPlainEnglishAuthError(rawMessage: string): string {
+export function toPlainEnglishAuthError(
+  rawMessage: string,
+  fallback = 'Something went wrong signing you in. Please try again.',
+): string {
   const message = rawMessage.toLowerCase()
 
   if (message.includes('invalid login credentials')) {
@@ -20,5 +23,5 @@ export function toPlainEnglishAuthError(rawMessage: string): string {
     return "We couldn't reach the authentication service. Check your connection and try again."
   }
 
-  return "Something went wrong signing you in. Please try again."
+  return fallback
 }

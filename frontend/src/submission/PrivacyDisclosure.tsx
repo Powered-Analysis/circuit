@@ -5,10 +5,10 @@ import { useEffect, useRef, useState } from 'react'
 // logged, why, who has access, what's not done, the Anthropic API transit,
 // retention, and full data-deletion — is fixed by PRD 9's Consent &
 // Disclosure Model; only the wording is a draft.
-const ONE_SENTENCE_ORIENTATION =
+export const ONE_SENTENCE_ORIENTATION =
   'Circuit is a skeptical second reviewer for AI-generated analysis — paste in a finished analysis and Circuit will critique it for common errors before you act on it.'
 
-const FULL_DISCLOSURE_POINTS = [
+export const FULL_DISCLOSURE_POINTS = [
   "We log what you submit — pasted text, uploaded files, the reviewer findings Circuit produces, and any follow-up chat — so we can run and support your review.",
   'Only the Circuit team can see this data. It is never shared with other users or outside organizations, and never used to train AI models.',
   "Your submission is sent to Anthropic's API to power the review.",
@@ -19,7 +19,7 @@ const FULL_DISCLOSURE_POINTS = [
 const COMPACT_DISCLOSURE_TEXT =
   "Your text, files, and chat are logged to run this review. Only the Circuit team can see it — never shared externally or used to train AI. Submissions are sent to Anthropic's API and kept for 12 months."
 
-function FullDisclosureList() {
+export function FullDisclosureList() {
   return (
     <ul className="list-disc space-y-2 pl-5">
       {FULL_DISCLOSURE_POINTS.map((point) => (
