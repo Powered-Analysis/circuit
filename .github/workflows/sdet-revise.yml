@@ -28,7 +28,7 @@ permissions:
   pull-requests: read
 
 jobs:
-  revise:
+  pr_revise:
     if: >
       (github.event_name == 'pull_request_review' &&
        github.event.review.user.login == 'nickybell' &&
@@ -39,7 +39,7 @@ jobs:
        github.event.issue.pull_request != null &&
        github.event.issue.state == 'open')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - name: Resolve PR state and head ref
         id: pr
@@ -120,7 +120,7 @@ jobs:
           # Pins the Agent tool to the foreground (subagents default to
           # background in -p mode). See docs/team/ops.md.
           settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
-          claude_args: --model claude-sonnet-5 --effort high --max-turns 120 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the adversarial test engineer responding to Nicky's review on
             advtest PR #${{ steps.pr.outputs.number }}. Read docs/team/sdet.md in
@@ -157,7 +157,7 @@ jobs:
 
   # Standalone issues labeled `tests` — the SDET's slice of the issue surface.
   # Unlabeled issues go to eng-revise.yml's triage job instead.
-  triage:
+  issue_revise:
     if: >
       (github.event_name == 'issues' &&
        github.event.action == 'opened' &&
@@ -169,7 +169,7 @@ jobs:
        github.event.issue.state == 'open' &&
        contains(github.event.issue.labels.*.name, 'tests'))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -213,7 +213,7 @@ jobs:
           # Pins the Agent tool to the foreground (subagents default to
           # background in -p mode). See docs/team/ops.md.
           settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
-          claude_args: --model claude-sonnet-5 --effort high --max-turns 120 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
+          claude_args: --model claude-sonnet-5 --effort xhigh --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the adversarial test engineer responding to a standalone
             GitHub issue #${{ github.event.issue.number }} on circuit. This

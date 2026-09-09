@@ -18,7 +18,7 @@ permissions:
   pull-requests: read
 
 jobs:
-  revise:
+  pr_revise:
     if: >
       (github.event_name == 'pull_request_review' &&
        github.event.review.user.login == 'nickybell' &&
@@ -29,7 +29,7 @@ jobs:
        github.event.issue.pull_request != null &&
        github.event.issue.state == 'open')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - name: Resolve PR state and head ref
         id: pr
@@ -110,7 +110,7 @@ jobs:
           # Pins the Agent tool to the foreground (subagents default to
           # background in -p mode). See docs/team/ops.md.
           settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
-          claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer responding to Nicky's review on PR
             #${{ steps.pr.outputs.number }}. Follow the revision procedure in
@@ -142,7 +142,7 @@ jobs:
   # on the revise-tier token like the job above — the revise tier is the one
   # that talks to Nicky on the issue surface, and its PR write access means a
   # code-change response can open a claude/* PR directly.
-  triage:
+  issue_revise:
     if: >
       (github.event_name == 'issues' &&
        github.event.action == 'opened' &&
@@ -154,7 +154,7 @@ jobs:
        github.event.issue.state == 'open' &&
        !contains(github.event.issue.labels.*.name, 'tests'))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -199,7 +199,7 @@ jobs:
           # Pins the Agent tool to the foreground (subagents default to
           # background in -p mode). See docs/team/ops.md.
           settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
-          claude_args: --model claude-opus-4-8 --effort xhigh --max-turns 120 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
+          claude_args: --model sonnet-5 --effort xhigh --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer responding to a standalone GitHub
             issue #${{ github.event.issue.number }} on circuit. This is an

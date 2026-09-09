@@ -3,9 +3,6 @@ name: Adversarial tests (SDET)
 on:
   pull_request:
     types: [closed]
-  schedule:
-    - cron: "30 23 * * *" # ~11:30pm ET safety net; the merge trigger above is the primary path
-      timezone: "America/New_York" # DST-proof - GHA converts to UTC internally, no manual re-phase needed
   workflow_dispatch: {}
 
 concurrency:
@@ -23,7 +20,7 @@ jobs:
       github.event_name != 'pull_request' ||
       (github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'advtest/'))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - name: Checkout circuit
         uses: actions/checkout@v4
@@ -87,7 +84,7 @@ jobs:
           # Pins the Agent tool to the foreground (subagents default to
           # background in -p mode). See docs/team/ops.md.
           settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
-          claude_args: --model claude-sonnet-5 --effort high --max-turns 120 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
+          claude_args: --model claude-sonnet-5 --effort xhigh --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the adversarial test engineer. Read docs/team/sdet.md in full
             and follow it exactly — including its independence rules about what
