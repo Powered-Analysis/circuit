@@ -14,7 +14,10 @@ export function toPlainEnglishAuthError(
     return 'An account with this email already exists. Try signing in instead.'
   }
   if (message.includes('password') && message.includes('at least')) {
-    return 'Your password is too short. Use at least 6 characters.'
+    return 'Your password is too short. Use at least 8 characters.'
+  }
+  if (message.includes('password') && message.includes('weak')) {
+    return 'Your password needs an uppercase letter, a lowercase letter, and a number.'
   }
   if (message.includes('rate limit') || message.includes('too many requests')) {
     return 'Too many attempts. Please wait a moment and try again.'

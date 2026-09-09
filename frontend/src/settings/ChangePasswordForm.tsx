@@ -4,7 +4,8 @@ import { toPlainEnglishAuthError } from '../auth/errorMessages'
 import { useAuth } from '../auth/AuthProvider'
 import { isSupabaseConfigured } from '../lib/supabase'
 
-const MIN_PASSWORD_LENGTH = 6
+const MIN_PASSWORD_LENGTH = 8
+const PASSWORD_HINT = `Use at least ${MIN_PASSWORD_LENGTH} characters, with uppercase, lowercase, and a number.`
 const SUCCESS_MESSAGE = 'Your password has been updated.'
 
 export function ChangePasswordForm() {
@@ -21,6 +22,9 @@ export function ChangePasswordForm() {
     if (!newPassword) return 'Enter a new password.'
     if (newPassword.length < MIN_PASSWORD_LENGTH) {
       return `Your password is too short. Use at least ${MIN_PASSWORD_LENGTH} characters.`
+    }
+    if (!/[a-z]/.test(newPassword) || !/[A-Z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      return 'Your password needs an uppercase letter, a lowercase letter, and a number.'
     }
     return null
   }, [newPassword])
@@ -83,7 +87,7 @@ export function ChangePasswordForm() {
           <p className="mt-1 text-xs text-red-600">{newPasswordError}</p>
         ) : (
           <p id="new-password-hint" className="mt-1 text-xs text-slate-500">
-            Use at least {MIN_PASSWORD_LENGTH} characters.
+            {PASSWORD_HINT}
           </p>
         )}
       </div>
