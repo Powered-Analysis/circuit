@@ -1,9 +1,5 @@
-import { useEffect, useRef } from 'react'
-
+import { useFocusTrap } from '../lib/useFocusTrap'
 import { FullDisclosureList, ONE_SENTENCE_ORIENTATION } from '../submission/PrivacyDisclosure'
-
-const FOCUSABLE_SELECTOR =
-  'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
 interface PrivacyDisclosureDialogProps {
   onClose: () => void
@@ -16,43 +12,7 @@ interface PrivacyDisclosureDialogProps {
  * all dismiss it, and dismissing never touches consent state.
  */
 export function PrivacyDisclosureDialog({ onClose }: PrivacyDisclosureDialogProps) {
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
-  const previouslyFocused = useRef<HTMLElement | null>(null)
-
-  useEffect(() => {
-    previouslyFocused.current = document.activeElement as HTMLElement | null
-    closeButtonRef.current?.focus()
-    return () => {
-      previouslyFocused.current?.focus?.()
-    }
-  }, [])
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onClose()
-        return
-      }
-      if (event.key !== 'Tab') return
-      const container = dialogRef.current
-      if (!container) return
-      const focusable = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-      if (focusable.length === 0) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown, true)
-    return () => document.removeEventListener('keydown', handleKeyDown, true)
-  }, [onClose])
+  const dialogRef = useFocusTrap<HTMLDivElement>(onClose)
 
   return (
     <div
@@ -72,7 +32,6 @@ export function PrivacyDisclosureDialog({ onClose }: PrivacyDisclosureDialogProp
             Privacy disclosure
           </h2>
           <button
-            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Close privacy disclosure"

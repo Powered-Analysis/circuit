@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 
 import { useAuth } from '../auth/AuthProvider'
 import { ChangePasswordForm } from './ChangePasswordForm'
-import { DeleteDataNotice } from './DeleteDataNotice'
+import { DeleteDataSection } from './DeleteDataSection'
 import { PrivacyDisclosureDialog } from './PrivacyDisclosureDialog'
 
 interface SettingsSectionProps {
@@ -44,7 +44,7 @@ export function SettingsView() {
         </SettingsSection>
 
         <SettingsSection title="Delete my data">
-          <DeleteDataNotice />
+          <DeleteDataSection />
         </SettingsSection>
 
         <SettingsSection title="Sign out">

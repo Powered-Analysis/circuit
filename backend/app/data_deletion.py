@@ -6,10 +6,12 @@ row that cascades from them, plus the Storage objects those rows reference.
 alone — the retained email is the "minimal record that the account existed"
 referenced by the in-product disclosure copy.
 
-v1 is manual: an operator invokes this via scripts/delete_user_data.py after a
-user's "delete my data" action (PRD 10 settings) raises an alert. The function
-is written as a standalone, idempotent-on-DB-state primitive so a later
-self-service flow can call it directly with no schema change.
+v1 deletion is self-service: the authenticated `DELETE /api/account/data`
+endpoint (`app/api/account.py`) calls this directly when a user uses the
+"delete my data" control in settings (PRD 10 settings). `scripts/delete_user_data.py`
+remains available as an operator/support fallback. The function is written as
+a standalone, idempotent-on-DB-state primitive so either caller can invoke it
+safely.
 """
 from __future__ import annotations
 
