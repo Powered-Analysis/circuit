@@ -72,14 +72,19 @@ export function ChangePasswordForm() {
           name="new-password"
           type="password"
           autoComplete="new-password"
+          aria-describedby="new-password-hint"
           value={newPassword}
           onChange={(event) => setNewPassword(event.target.value)}
           onBlur={() => setTouched((prev) => ({ ...prev, newPassword: true }))}
           aria-invalid={touched.newPassword && Boolean(newPasswordError)}
           className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
         />
-        {touched.newPassword && newPasswordError && (
+        {touched.newPassword && newPasswordError ? (
           <p className="mt-1 text-xs text-red-600">{newPasswordError}</p>
+        ) : (
+          <p id="new-password-hint" className="mt-1 text-xs text-slate-500">
+            Use at least {MIN_PASSWORD_LENGTH} characters.
+          </p>
         )}
       </div>
 
