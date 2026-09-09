@@ -48,7 +48,7 @@ app = FastAPI(title="Circuit", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Phase 3: lock to the frontend origin
+    allow_origins=settings.cors_allowed_origins_list,
     allow_methods=["*"],
     allow_headers=["*"],
 )
