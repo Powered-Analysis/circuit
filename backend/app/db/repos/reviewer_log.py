@@ -25,6 +25,7 @@ async def write_reviewer_log(pool: asyncpg.Pool, result: ReviewerResult, request
                 status = EXCLUDED.status,
                 findings = EXCLUDED.findings,
                 reasoning_summary = EXCLUDED.reasoning_summary,
+                error_detail = EXCLUDED.error_detail,
                 prompt_hash = EXCLUDED.prompt_hash
             """,
             request_id,

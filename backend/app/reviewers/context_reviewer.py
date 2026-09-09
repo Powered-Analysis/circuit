@@ -283,6 +283,20 @@ class ContextReviewer:
                 prompt_hash=_PROMPT_HASH,
             )
 
+        if response.stop_reason == "refusal":
+            completed = datetime.now(timezone.utc)
+            return ContextReviewerResult(
+                context_approved=False,
+                reasoning_summary="Context review refused by the model.",
+                status=ContextStatus.api_error,
+                error_detail="Model refused to respond (stop_reason=refusal)",
+                started_at=started,
+                completed_at=completed,
+                latency_ms=int((completed - started).total_seconds() * 1000),
+                reviewer_backend=backend,
+                prompt_hash=_PROMPT_HASH,
+            )
+
         try:
             text_block = next(b for b in response.content if b.type == "text")
             payload: dict = json.loads(text_block.text)
