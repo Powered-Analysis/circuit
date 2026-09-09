@@ -199,7 +199,7 @@ jobs:
           # Pins the Agent tool to the foreground (subagents default to
           # background in -p mode). See docs/team/ops.md.
           settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
-          claude_args: --model sonnet-5 --effort xhigh --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
+          claude_args: --model claude-sonnet-5 --effort xhigh --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer responding to a standalone GitHub
             issue #${{ github.event.issue.number }} on circuit. This is an
