@@ -110,6 +110,15 @@ jobs:
         working-directory: backend
         run: uv sync
 
+      # Idempotent — safe to reapply every run. See eng-cycle.yml's identical
+      # step and docs/team/ops.md § Secrets map (issue #70).
+      - name: Apply CI database schema
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'advtest/')
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        working-directory: backend
+        run: psql "$DATABASE_URL" -f app/db/schema.sql
+
       - name: Run SDET (revision pass)
         id: revise
         if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'advtest/')
@@ -119,7 +128,10 @@ jobs:
           github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
           # Pins the Agent tool to the foreground (subagents default to
           # background in -p mode). See docs/team/ops.md.
-          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
+          # DATABASE_URL/SUPABASE_* point at circuit-ci, a dedicated CI-only
+          # Supabase project (issue #70) — see eng-cycle.yml's identical
+          # wiring and docs/team/ops.md § Secrets map.
+          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1", "DATABASE_URL": "${{ secrets.DATABASE_URL }}", "SUPABASE_URL": "${{ secrets.SUPABASE_URL }}", "SUPABASE_PUBLISHABLE_KEY": "${{ secrets.SUPABASE_PUBLISHABLE_KEY }}", "SUPABASE_SECRET_KEY": "${{ secrets.SUPABASE_SECRET_KEY }}"}}'
           claude_args: --model claude-sonnet-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the adversarial test engineer responding to Nicky's review on
@@ -204,6 +216,14 @@ jobs:
         working-directory: backend
         run: uv sync
 
+      # Idempotent — safe to reapply every run. See eng-cycle.yml's identical
+      # step and docs/team/ops.md § Secrets map (issue #70).
+      - name: Apply CI database schema
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        working-directory: backend
+        run: psql "$DATABASE_URL" -f app/db/schema.sql
+
       - name: Run SDET (issue response)
         id: triage_run
         uses: anthropics/claude-code-action@v1
@@ -212,7 +232,10 @@ jobs:
           github_token: ${{ secrets.CIRCUIT_REVISER_TOKEN }}
           # Pins the Agent tool to the foreground (subagents default to
           # background in -p mode). See docs/team/ops.md.
-          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
+          # DATABASE_URL/SUPABASE_* point at circuit-ci, a dedicated CI-only
+          # Supabase project (issue #70) — see eng-cycle.yml's identical
+          # wiring and docs/team/ops.md § Secrets map.
+          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1", "DATABASE_URL": "${{ secrets.DATABASE_URL }}", "SUPABASE_URL": "${{ secrets.SUPABASE_URL }}", "SUPABASE_PUBLISHABLE_KEY": "${{ secrets.SUPABASE_PUBLISHABLE_KEY }}", "SUPABASE_SECRET_KEY": "${{ secrets.SUPABASE_SECRET_KEY }}"}}'
           claude_args: --model claude-sonnet-5 --effort xhigh --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the adversarial test engineer responding to a standalone

@@ -154,6 +154,25 @@ fly secrets set SUPABASE_REPORTS_BUCKET='reports' -a circuit-staging  # optional
 `deploy.yml`'s `flyctl deploy --build-arg GIT_SHA=${{ github.sha }}`, not
 through `fly secrets`.
 
+### 2c. Frontend Auth build args
+
+The SPA sign-in screen (`frontend/src/auth/`) needs `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_PUBLISHABLE_KEY` — the same project URL and publishable key as
+§ 2b, just re-supplied under a `VITE_` prefix. Vite inlines these into the JS
+bundle at build time (`import.meta.env`), so they can't be Fly secrets (those
+only exist inside the running container, after the image is already built) —
+they're **GitHub Actions secrets** instead, threaded through as Docker build
+args by `deploy.yml` and consumed by the `frontend` stage in `Dockerfile`:
+
+```bash
+gh secret set VITE_SUPABASE_URL -R Powered-Analysis/circuit
+gh secret set VITE_SUPABASE_PUBLISHABLE_KEY -R Powered-Analysis/circuit
+```
+
+Use the same values as § 2b's `SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY`. If
+left unset, the build still succeeds (Vite bakes in empty strings) and the
+deployed SPA falls back to `supabase` being `null` in `frontend/src/lib/supabase.ts` — sign-in reports "not configured" instead of erroring.
+
 ## 3. CI token
 
 `deploy.yml` needs a Fly deploy token as a GitHub Actions secret to run:

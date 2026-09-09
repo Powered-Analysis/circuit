@@ -12,6 +12,17 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 
 COPY frontend/ ./
+
+# Inlined into the JS bundle by Vite at build time (import.meta.env) — not
+# secrets, but must arrive as build args because Fly's runtime secrets
+# (circuit-staging's SUPABASE_URL/SUPABASE_PUBLISHABLE_KEY) are only visible
+# inside the running container, never to this build step. See
+# docs/engineering/deploy-runbook.md § 2c.
+ARG VITE_SUPABASE_URL
+ARG VITE_SUPABASE_PUBLISHABLE_KEY
+ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL \
+    VITE_SUPABASE_PUBLISHABLE_KEY=$VITE_SUPABASE_PUBLISHABLE_KEY
+
 RUN npm run build
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
