@@ -35,7 +35,7 @@ export function PrivacyDisclosureDialog({ onClose }: PrivacyDisclosureDialogProp
             type="button"
             onClick={onClose}
             aria-label="Close privacy disclosure"
-            className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
+            className="rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
           >
             ✕
           </button>

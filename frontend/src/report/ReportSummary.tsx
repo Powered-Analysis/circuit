@@ -33,7 +33,7 @@ export function ReportSummary({ verdict, findingCount, findings, disclaimer }: R
 
   return (
     <section aria-labelledby="report-verdict-heading" className={styles.container}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Verdict</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Verdict</p>
       <h1 id="report-verdict-heading" className={`mt-1 text-3xl font-bold ${styles.heading}`}>
         {VERDICT_LABELS[verdict]}
       </h1>

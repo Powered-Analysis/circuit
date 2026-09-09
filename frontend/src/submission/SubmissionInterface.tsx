@@ -173,7 +173,7 @@ export function SubmissionInterface({
         <div className="mt-2 flex items-center justify-between text-xs">
           <span
             id="analysis-char-count"
-            className={overCharLimit ? 'font-medium text-red-600' : 'text-slate-400'}
+            className={overCharLimit ? 'font-medium text-red-600' : 'text-slate-500'}
           >
             {text.length.toLocaleString()} / {MAX_PASTED_TEXT_CHARS.toLocaleString()}
           </span>
@@ -202,7 +202,7 @@ export function SubmissionInterface({
           </p>
         )}
 
-        <p className="mt-2 text-xs text-slate-400">
+        <p className="mt-2 text-xs text-slate-500">
           Drag files onto the text area, or use Upload. Up to {MAX_ATTACHMENTS} files, 10 MB each.
         </p>
 
@@ -216,19 +216,19 @@ export function SubmissionInterface({
                 >
                   {attachment.attachmentType === 'figure' ? <FigureIcon /> : <ReportIcon />}
                   <span className="max-w-[12rem] truncate">{attachment.file.name}</span>
-                  <span className="text-slate-400">{formatBytes(attachment.file.size)}</span>
+                  <span className="text-slate-500">{formatBytes(attachment.file.size)}</span>
                   <button
                     type="button"
                     onClick={() => onRemoveAttachment(attachment.id)}
                     aria-label={`Remove ${attachment.file.name}`}
-                    className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
+                    className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
                   >
                     ✕
                   </button>
                 </li>
               ))}
             </ul>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-slate-500">
               {attachments.length} of {MAX_ATTACHMENTS} files · {formatBytes(totalAttachmentBytes)} total
             </p>
           </div>
@@ -304,7 +304,7 @@ export function SubmissionInterface({
 
           {rateLimit && !atRateLimit && (
             <span
-              className={`text-xs ${showRateLimitBadge ? 'font-medium text-amber-700' : 'text-slate-400'}`}
+              className={`text-xs ${showRateLimitBadge ? 'font-medium text-amber-700' : 'text-slate-500'}`}
             >
               {formatRemainingCount(rateLimit.remaining, rateLimit.limit, rateLimit.resets_at)}
             </span>

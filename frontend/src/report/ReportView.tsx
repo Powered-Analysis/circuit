@@ -66,7 +66,7 @@ export function ReportView({ report, onResubmit, onStartNewReview }: ReportViewP
 
           {hasOutcomeNotices && (
             <section className="mt-8 space-y-3" aria-labelledby="category-outcomes-heading">
-              <h2 id="category-outcomes-heading" className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <h2 id="category-outcomes-heading" className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Category outcomes
               </h2>
               {report.inconclusive_categories.map((category) => (
