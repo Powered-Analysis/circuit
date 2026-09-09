@@ -1,7 +1,10 @@
-"""Operator CLI for the manual delete_user_data path (PRD 9 Q9-1/Q9-2).
+"""Operator CLI for the delete_user_data path (PRD 9 Q9-1/Q9-2).
 
-v1 has no self-service deletion: a user's "delete my data" action (PRD 10
-settings) raises an alert, and an operator runs this script by hand.
+Self-service deletion via the authenticated `DELETE /api/account/data`
+endpoint (`app/api/account.py`) is the primary path for a user's "delete my
+data" action (PRD 10 settings). This CLI serves as the operator/support
+fallback — e.g. a support-initiated deletion on a user's behalf, or bulk
+operator cleanup — for cases that don't go through the API.
 
 Usage (from backend/):
     uv run python scripts/delete_user_data.py <user_id>

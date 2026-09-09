@@ -26,6 +26,7 @@ interface AuthContextValue {
   signUpWithPassword: (email: string, password: string) => Promise<AuthResult>
   signInWithGoogle: () => Promise<AuthResult>
   signOut: () => Promise<void>
+  updatePassword: (newPassword: string) => Promise<AuthResult>
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
@@ -85,6 +86,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async signOut() {
         if (!supabase) return
         await supabase.auth.signOut()
+      },
+      async updatePassword(newPassword) {
+        if (!supabase) return { error: NOT_CONFIGURED_ERROR }
+        const { error } = await supabase.auth.updateUser({ password: newPassword })
+        return { error: error?.message ?? null }
       },
     }),
     [session, loading],

@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app import fly_oidc
+from app.api.account import router as account_router
 from app.api.feedback import router as feedback_router
 from app.api.rate_limit import router as rate_limit_router
 from app.api.reports import router as reports_router
@@ -57,6 +58,7 @@ app.include_router(sessions_router)
 app.include_router(rate_limit_router)
 app.include_router(reports_router)
 app.include_router(feedback_router)
+app.include_router(account_router)
 
 
 @app.get("/health")
