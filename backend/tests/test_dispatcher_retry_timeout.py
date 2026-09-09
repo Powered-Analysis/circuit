@@ -23,17 +23,25 @@ loop; expected behavior is derived from PRD 4 alone, exercised directly
 against `app.dispatcher.dispatcher._run_reviewer_with_timeout` with a scripted
 fake reviewer (no network boundary crossed, nothing to mock).
 
-SPEC-VS-CODE DISCREPANCY (see also issue #55, already filed and
-Nicky-ratified as a conformance gap, "cycle"-labeled and groomed for the
-engineer): PRD 4 groups timeout with api_error/schema_error as retryable
-("API error (5xx/timeout)... single immediate retry", "time out on **both**
-attempts"), but `dispatcher.py`'s `_RETRYABLE_STATUSES = {api_error,
-schema_error}` excludes timeout, and `_run_reviewer_with_timeout` returns
-immediately on a first-attempt `asyncio.TimeoutError` without ever reaching
-the retry path — a category can be marked unavailable after a single
-timeout, not two. The two tests below marked DISCREPANCY are left failing,
-not weakened or xfail-suppressed, per the SDET charter; they will pass once
-issue #55 is implemented.
+RESOLVED DISCREPANCY (was: issue #55, closed by PR #146): PRD 4 groups
+timeout with api_error/schema_error as retryable ("API error (5xx/timeout)...
+single immediate retry", "time out on **both** attempts"). Before PR #146,
+`_run_reviewer_with_timeout` returned immediately on a first-attempt
+`asyncio.TimeoutError` without ever reaching the retry path, so the two tests
+below (still named `..._per_prd4` / `..._is_not_marked_unavailable`) failed
+against `main`. They are unchanged here — same assertions as when they were
+written as falsifying tests — and now pass because the dispatcher was fixed,
+not because the tests were weakened. They remain as regression coverage for
+the fix.
+
+PRD 4a ("Structured Output Contract" cross-reference, "PRD 4 (Async
+Dispatch) ... applies retry logic") states the same dispatcher retry policy
+governs the Phase 1 context reviewer, not just the seven Phase 2 critique
+reviewers. PR #146 extended its timeout fix to
+`_run_context_reviewer_with_timeout` (`_CONTEXT_RETRYABLE_STATUSES`) as a
+"deliberate near-duplicate" of the critique-reviewer path. That mirrored
+behavior had no direct test coverage before this file — the tests below
+under "Context reviewer" close that gap.
 """
 from __future__ import annotations
 
@@ -42,7 +50,10 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from app.dispatcher import dispatcher as dispatcher_mod
+from app.models.input import RawSubmissionInput
 from app.models.output import (
+    ContextReviewerResult,
+    ContextStatus,
     ExtractedContext,
     CritiqueReviewerInput,
     ReviewerCategory,
@@ -150,12 +161,9 @@ async def test_both_attempts_fail_marks_category_unavailable_with_both_reasons()
     assert "second call: bad enum" in result.error_detail
 
 
-# SPEC-VS-CODE DISCREPANCY (issue #55): dispatcher.py's _RETRYABLE_STATUSES
-# excludes timeout, so a first-attempt asyncio.TimeoutError returns
-# immediately without a second attempt, contradicting PRD 4's "time out on
-# both attempts" / "(5xx/timeout) ... single immediate retry". Do not weaken
-# this test to match single-attempt behavior; the fix is to retry timeout
-# like any other failure, per issue #55 (already filed and ratified).
+# Regression test for the fix landed in PR #146 (issue #55). Assertions are
+# unchanged from when this was a failing falsifying test — see the module
+# docstring's "RESOLVED DISCREPANCY" note.
 async def test_reviewer_timeout_on_first_attempt_is_retried_once_per_prd4():
     """PRD 4 Failure Isolation: 'Categories that time out on both attempts
     are marked unavailable.' A single timeout must trigger exactly one more
@@ -172,10 +180,9 @@ async def test_reviewer_timeout_on_first_attempt_is_retried_once_per_prd4():
     assert result.status == ReviewerStatus.timeout
 
 
-# SPEC-VS-CODE DISCREPANCY (issue #55): same root cause as the test above —
-# a first-attempt timeout never reaches the retry path, so a reviewer that
-# times out once and would have succeeded on retry is wrongly marked
-# unavailable instead of returning the retry's result. Do not weaken.
+# Regression test for the fix landed in PR #146 (issue #55). Assertions are
+# unchanged from when this was a failing falsifying test — see the module
+# docstring's "RESOLVED DISCREPANCY" note.
 async def test_reviewer_that_times_out_once_then_succeeds_is_not_marked_unavailable():
     """PRD 4 Edge Cases: timeout is 'retried once like any other reviewer
     failure' — a transient timeout followed by a clean retry must produce
@@ -188,3 +195,100 @@ async def test_reviewer_that_times_out_once_then_succeeds_is_not_marked_unavaila
 
     assert reviewer.calls == 2
     assert result.status == ReviewerStatus.success
+
+
+# ── Context reviewer (PRD 4a mirrors PRD 4's retry policy) ──────────────────
+#
+# `_run_context_reviewer_with_timeout` / `_CONTEXT_RETRYABLE_STATUSES` are a
+# "deliberate near-duplicate" (PR #146's own description) of
+# `_run_reviewer_with_timeout` / `_RETRYABLE_STATUSES` above, extended by the
+# same PR to retry a first-attempt timeout instead of treating it as
+# terminal. PRD 4a says PRD 4 "applies retry logic" to the context reviewer,
+# so the same falsifying scenarios apply here. This path had no direct test
+# coverage before this file.
+
+def _context_input() -> RawSubmissionInput:
+    return RawSubmissionInput(pasted_text="A perfectly ordinary pasted analysis, well over the minimum length.")
+
+
+class _ScriptedContextReviewer:
+    """Same scripted-behavior fake as `_ScriptedReviewer`, for the context
+    reviewer's `review(RawSubmissionInput) -> ContextReviewerResult`
+    signature."""
+
+    def __init__(self, behaviors: list):
+        self._behaviors = list(behaviors)
+        self.calls = 0
+        self.prompt_hash = "fakehash123"
+
+    async def review(self, inp: RawSubmissionInput) -> ContextReviewerResult:
+        behavior = self._behaviors[self.calls]
+        self.calls += 1
+        if behavior == "timeout":
+            await asyncio.sleep(10)
+            raise AssertionError("scripted timeout was not cancelled by the caller's wait_for")
+        return behavior
+
+
+def _context_success() -> ContextReviewerResult:
+    now = datetime.now(timezone.utc)
+    return ContextReviewerResult(
+        context_approved=True,
+        analysis_domain="marketing",
+        analysis_type="observational",
+        reasoning_summary="ok",
+        status=ContextStatus.success,
+        started_at=now,
+        completed_at=now,
+        latency_ms=1,
+        reviewer_backend="test",
+    )
+
+
+async def test_context_reviewer_timeout_on_first_attempt_is_retried_once_per_prd4():
+    """PRD 4 Failure Isolation, applied to the context reviewer per PRD 4a:
+    a single timeout must trigger exactly one more attempt before the gate
+    is given up on, not an immediate terminal timeout."""
+    reviewer = _ScriptedContextReviewer(["timeout", "timeout"])
+
+    result = await dispatcher_mod._run_context_reviewer_with_timeout(
+        reviewer, _context_input(), timeout_s=0.05
+    )
+
+    assert reviewer.calls == 2, (
+        f"expected 2 attempts before giving up on a timing-out context reviewer per PRD 4, got {reviewer.calls}"
+    )
+    assert result.status == ContextStatus.timeout
+    assert result.context_approved is False
+
+
+async def test_context_reviewer_that_times_out_once_then_succeeds_is_not_marked_unavailable():
+    """PRD 4 Edge Cases, applied to the context reviewer: a transient
+    timeout followed by a clean retry must produce that clean result, not a
+    terminal failure that would reject the submission outright."""
+    reviewer = _ScriptedContextReviewer(["timeout", _context_success()])
+
+    result = await dispatcher_mod._run_context_reviewer_with_timeout(
+        reviewer, _context_input(), timeout_s=0.05
+    )
+
+    assert reviewer.calls == 2
+    assert result.status == ContextStatus.success
+    assert result.context_approved is True
+    assert "Succeeded on retry" in result.error_detail
+
+
+async def test_context_reviewer_both_attempts_timing_out_records_both_reasons():
+    """Mirrors `test_both_attempts_fail_marks_category_unavailable_with_both_reasons`
+    for the context reviewer: the terminal result must note it timed out on
+    the retry specifically (not just "failed"), per the distinct `timeout`
+    status PRD 4 requires when *both* attempts time out."""
+    reviewer = _ScriptedContextReviewer(["timeout", "timeout"])
+
+    result = await dispatcher_mod._run_context_reviewer_with_timeout(
+        reviewer, _context_input(), timeout_s=0.05
+    )
+
+    assert result.status == ContextStatus.timeout
+    assert "Timed out on retry after 0.05s" in result.error_detail
+    assert "Initial failure" in result.error_detail
