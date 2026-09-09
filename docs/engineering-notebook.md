@@ -49,11 +49,11 @@ The phases, in order:
 
 `_run_reviewer_with_timeout()` in `dispatcher.py` implements a precise policy:
 - `api_error` and `schema_error` get **exactly one immediate retry** (`_RETRYABLE_STATUSES`).
-- **Timeout is terminal — never retried.** A reviewer that hung for 120 s would likely hang again, eating double the latency budget for the whole review.
+- **Timeout is retried once too** (PRD 4): a first-attempt timeout falls through to the same single retry as `api_error`/`schema_error`. Worst case is 2× `reviewer_timeout_seconds` for a category, acceptable because reviewers run in parallel — the review's critical path is the slowest category, not the sum.
 - A reviewer that fails both attempts does **not** fail the review; it becomes an `UnavailableCategory` in the report. The review as a whole fails only if *all* reviewers fail (`review_failed` event).
 - When a retry succeeds, the first attempt's error is recorded in `error_detail` ("Succeeded on retry. Initial failure: …") so intermittent API trouble is visible in the logs even when users never see it.
 
-The helper `_attempt()` has a deliberate shape: it returns `(result, None)` on success, `(None, error_detail)` on a retriable failure, and **raises** `asyncio.TimeoutError` so the caller can treat timeout differently from everything else. Keep that asymmetry; it encodes the policy.
+The helper `_attempt()` has a deliberate shape: it returns `(result, None)` on success, `(None, error_detail)` on a retriable failure, and **raises** `asyncio.TimeoutError` so the caller can distinguish a timeout from other failures. It retries a timeout like any other failure, but a *terminal* timeout (both attempts) is recorded with `status = timeout` and a `-timeout` backend suffix rather than `api_error`. Keep that asymmetry; it encodes that distinction.
 
 ## 0.4 The reviewers are interchangeable parts behind one agreed-upon shape
 
