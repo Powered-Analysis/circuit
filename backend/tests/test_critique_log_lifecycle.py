@@ -14,24 +14,24 @@ Governing spec:
     `status = in_progress`; update it when aggregation completes."
   - PRD 9 (refs/circuit-prds/v1/prd9_data_logging_privacy.md), critique_log:
     "Created at fan-out with `status = in_progress`; populated by aggregator
-    on completion." The column's declared values are `in_progress | complete
-    | partial_failure | abandoned | rate_limited` (database_er_diagram.md,
-    mirrored in schema.sql's `critique_status` enum).
+    on completion."
 
-Code gap: `app/dispatcher/dispatcher.py::dispatch`'s all-reviewers-failed
-branch (`if not successful:`) yields the `review_failed` SSE event and
-returns immediately — it never calls `finalize_critique_log` or writes any
-other terminal status. `app/db/repos/critique_log.py` has exactly two
-writers: `create_critique_log` (always inserts `'in_progress'`) and
-`finalize_critique_log` (always hardcodes `status = 'complete'`, only called
-from the success path). No code anywhere sets `partial_failure` or
-`abandoned`, so a fully-failed review's row is left at `in_progress`
-permanently — indistinguishable, from the database's perspective, from a
-review that is still running.
+Originally filed as a discrepancy: `app/dispatcher/dispatcher.py::dispatch`'s
+all-reviewers-failed branch yielded the `review_failed` SSE event and
+returned without ever writing a terminal status, leaving the row stuck at
+`in_progress` forever. Resolved on `main` by PR #140 (issue #138, Nicky's
+ratified decision): the dead `abandoned` enum value was renamed to `failed`,
+and a new `fail_critique_log` writer (sibling to `log_rate_limited`) is
+called on the all-reviewers-failed path. This test was revised, per
+docs/team/sdet.md's revision procedure, to assert against that actual fix
+(`fail_critique_log`) rather than the `finalize_critique_log` call this test
+originally expected before the fix landed — mocking `finalize_critique_log`
+alone now under-mocks the dispatcher and the real `fail_critique_log` blows
+up on `pool=None`. The invariant under test — the row must leave
+`in_progress` on this path — is unchanged.
 
-Falsifying test below: kept failing per the SDET discrepancy protocol, not
-weakened. `finalize_critique_log` is mocked at the repo-function boundary
-(no real Postgres pool available to this suite), matching the convention in
+`fail_critique_log` is mocked at the repo-function boundary (no real
+Postgres pool available to this suite), matching the convention in
 test_rate_limit_dispatch.py.
 """
 from __future__ import annotations
@@ -98,8 +98,12 @@ async def test_all_reviewers_failing_moves_critique_log_off_in_progress():
     treats every-reviewer-failed as a completion (it deterministically
     builds the terminal review_failed response, doesn't leave the request
     hanging) — so the row `create_critique_log` inserted at fan-out time
-    must move to a terminal status, not stay at `in_progress` forever."""
+    must move to a terminal status, not stay at `in_progress` forever.
+
+    Fixed on main by PR #140: the all-reviewers-failed branch now calls
+    `fail_critique_log`, which writes the `failed` terminal status."""
     create_critique_log_mock = AsyncMock()
+    fail_critique_log_mock = AsyncMock()
     finalize_critique_log_mock = AsyncMock()
 
     with patch.object(dispatcher_mod, "create_submission", AsyncMock()), \
@@ -112,6 +116,7 @@ async def test_all_reviewers_failing_moves_critique_log_off_in_progress():
          patch.object(dispatcher_mod, "create_critique_log", create_critique_log_mock), \
          patch.object(dispatcher_mod, "write_reviewer_log", AsyncMock()), \
          patch.object(dispatcher_mod, "_run_reviewer_with_timeout", _always_failing_reviewer), \
+         patch.object(dispatcher_mod, "fail_critique_log", fail_critique_log_mock), \
          patch.object(dispatcher_mod, "finalize_critique_log", finalize_critique_log_mock):
         chunks = [chunk async for chunk in dispatcher_mod.dispatch(_make_input(), pool=None)]
 
@@ -122,12 +127,10 @@ async def test_all_reviewers_failing_moves_critique_log_off_in_progress():
     )
 
     create_critique_log_mock.assert_awaited_once()
-    assert finalize_critique_log_mock.await_count >= 1, (
+    assert fail_critique_log_mock.await_count >= 1, (
         "critique_log's row is created at fan-out with status='in_progress' "
-        "(PRD 4/PRD 9) but the all-reviewers-failed branch never calls "
-        "finalize_critique_log or writes any other terminal status — the row "
-        "is left at 'in_progress' forever, indistinguishable from a review "
-        "that is still running. schema.sql's critique_status enum declares "
-        "'partial_failure'/'abandoned' for exactly this case; no code path "
-        "in the repo writes either value."
+        "(PRD 4/PRD 9) but the all-reviewers-failed branch must move it to a "
+        "terminal status rather than leaving it at 'in_progress' forever, "
+        "indistinguishable from a review that is still running."
     )
+    finalize_critique_log_mock.assert_not_awaited()
