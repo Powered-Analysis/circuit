@@ -123,8 +123,11 @@ async def _persist_attachments(pool: asyncpg.Pool, inp: RawSubmissionInput, gate
         )
 
 
-# Statuses that trigger an immediate single retry (PRD 4).
-# Timeout is terminal — a hung reviewer shouldn't eat double the budget.
+# Statuses that trigger an immediate single retry (PRD 4). Timeout is retried
+# once too — handled via the asyncio.TimeoutError except-branches below rather
+# than this status set — so worst case is 2x reviewer_timeout_seconds per
+# category, which is fine since reviewers run in parallel: the critical path
+# is the slowest category, not the sum.
 _RETRYABLE_STATUSES = {ReviewerStatus.api_error, ReviewerStatus.schema_error}
 
 
@@ -161,20 +164,12 @@ async def _run_reviewer_with_timeout(
     started = datetime.now(timezone.utc)
 
     # ── Attempt 1 ────────────────────────────────────────────────────────────
+    # A first-attempt timeout is retried once, like any other failure (PRD 4) —
+    # fall through to attempt 2 instead of returning here.
     try:
         result, initial_error = await _attempt(reviewer, inp, timeout_s)
     except asyncio.TimeoutError:
-        completed = datetime.now(timezone.utc)
-        return ReviewerResult(
-            category=category,
-            status=ReviewerStatus.timeout,
-            error_detail=f"Timed out after {timeout_s}s",
-            started_at=started,
-            completed_at=completed,
-            latency_ms=timeout_s * 1000,
-            reviewer_backend=f"{settings.reviewer_model}-timeout",
-            prompt_hash=getattr(reviewer, "prompt_hash", None),
-        )
+        result, initial_error = None, f"Timed out after {timeout_s}s"
 
     if result is not None:
         return result  # Clean first-attempt success
@@ -246,21 +241,12 @@ async def _run_context_reviewer_with_timeout(
     started = datetime.now(timezone.utc)
 
     # ── Attempt 1 ────────────────────────────────────────────────────────────
+    # A first-attempt timeout is retried once, like any other failure (PRD 4) —
+    # fall through to attempt 2 instead of returning here.
     try:
         result, initial_error = await _attempt_context(reviewer, inp, timeout_s)
     except asyncio.TimeoutError:
-        completed = datetime.now(timezone.utc)
-        return ContextReviewerResult(
-            context_approved=False,
-            reasoning_summary="Context review timed out.",
-            status=ContextStatus.timeout,
-            error_detail=f"Timed out after {timeout_s}s",
-            started_at=started,
-            completed_at=completed,
-            latency_ms=timeout_s * 1000,
-            reviewer_backend=f"{settings.reviewer_model}-timeout",
-            prompt_hash=getattr(reviewer, "prompt_hash", None),
-        )
+        result, initial_error = None, f"Timed out after {timeout_s}s"
 
     if result is not None:
         return result  # Clean first-attempt success
