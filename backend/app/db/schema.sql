@@ -16,7 +16,7 @@ DO $$ BEGIN CREATE TYPE context_status AS ENUM (
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN CREATE TYPE critique_status AS ENUM (
-    'in_progress', 'complete', 'partial_failure', 'abandoned', 'rate_limited'
+    'in_progress', 'complete', 'partial_failure', 'failed', 'rate_limited'
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN CREATE TYPE verdict_enum AS ENUM (
@@ -234,3 +234,17 @@ ALTER TABLE chat_log     ADD COLUMN IF NOT EXISTS prompt_hash TEXT;
 ALTER TABLE submissions  ADD COLUMN IF NOT EXISTS share_slug TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_submissions_share_slug
     ON submissions (share_slug) WHERE share_slug IS NOT NULL;
+
+-- critique_status: rename the dead 'abandoned' value to 'failed' (issue #138 /
+-- Nicky's decision) — 'abandoned' was never written to any row, so this is data-safe.
+DO $$ BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'critique_status' AND e.enumlabel = 'abandoned'
+    ) AND NOT EXISTS (
+        SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'critique_status' AND e.enumlabel = 'failed'
+    ) THEN
+        ALTER TYPE critique_status RENAME VALUE 'abandoned' TO 'failed';
+    END IF;
+END $$;

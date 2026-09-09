@@ -21,7 +21,7 @@ import asyncpg
 
 from app.config import settings
 from app.db.repos.context_log import write_context_log
-from app.db.repos.critique_log import create_critique_log, finalize_critique_log, log_rate_limited
+from app.db.repos.critique_log import create_critique_log, fail_critique_log, finalize_critique_log, log_rate_limited
 from app.db.repos.rate_limits import check_and_increment, get_status
 from app.db.repos.reviewer_log import write_reviewer_log
 from app.db.repos.submission_attachments import record_attachment
@@ -442,6 +442,7 @@ async def dispatch(
         ReviewerStatus.timeout, ReviewerStatus.api_error, ReviewerStatus.schema_error
     }]
     if not successful:
+        await fail_critique_log(pool, inp.request_id)
         yield _sse("review_failed", {
             "message": "All reviewers failed or timed out. Please try again in a moment."
         })
