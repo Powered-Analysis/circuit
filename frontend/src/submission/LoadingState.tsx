@@ -19,7 +19,7 @@ export function LoadingState({ progress }: LoadingStateProps) {
     <div className="mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center px-6 py-16">
       <div role="status" aria-live="polite" className="text-center">
         <p className="text-sm font-medium text-slate-700">Reviewing your analysis…</p>
-        <p className="mt-1 text-xs text-slate-400">
+        <p className="mt-1 text-xs text-slate-500">
           This usually takes about a minute. Step {Math.max(step, 1)} of {total}.
         </p>
       </div>

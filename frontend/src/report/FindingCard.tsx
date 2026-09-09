@@ -85,7 +85,7 @@ function VoteButton({ direction, active, disabled, onClick }: VoteButtonProps) {
       className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 disabled:cursor-not-allowed disabled:opacity-50 ${
         active
           ? 'border-slate-900 bg-slate-900 text-white'
-          : 'border-slate-200 text-slate-400 hover:bg-slate-100 hover:text-slate-600'
+          : 'border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-600'
       }`}
     >
       {direction === 'up' ? <ThumbUpIcon /> : <ThumbDownIcon />}
@@ -144,7 +144,7 @@ export function FindingCard({ finding, requestId, categoryIndex }: FindingCardPr
       </p>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-        <span className="text-xs text-slate-400">Was this finding helpful for improving your analysis?</span>
+        <span className="text-xs text-slate-500">Was this finding helpful for improving your analysis?</span>
         <VoteButton direction="up" active={vote === 'up'} disabled={pending} onClick={() => void castVote('up')} />
         <VoteButton direction="down" active={vote === 'down'} disabled={pending} onClick={() => void castVote('down')} />
         {error && (

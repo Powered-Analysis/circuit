@@ -36,10 +36,10 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
-        <div className="flex items-center gap-6">
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <h1 className="text-lg font-semibold text-slate-900">Circuit</h1>
-          <nav aria-label="Primary" className="flex items-center gap-1">
+          <nav aria-label="Primary" className="flex flex-wrap items-center gap-1">
             <NavButton active={view === 'submit'} onClick={() => setView('submit')}>
               New review
             </NavButton>
@@ -51,8 +51,8 @@ export function AppShell() {
             </NavButton>
           </nav>
         </div>
-        <div className="flex items-center gap-4 text-sm text-slate-600">
-          <span>Signed in as {user?.email}</span>
+        <div className="flex min-w-0 items-center gap-3 text-sm text-slate-600">
+          <span className="hidden max-w-[40vw] truncate sm:block">Signed in as {user?.email}</span>
           <button
             type="button"
             onClick={() => void signOut()}

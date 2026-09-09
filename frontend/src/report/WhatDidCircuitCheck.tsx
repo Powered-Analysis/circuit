@@ -34,7 +34,7 @@ export function WhatDidCircuitCheck({ categories }: WhatDidCircuitCheckProps) {
         className="flex w-full items-center justify-between text-left text-sm font-medium text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
       >
         <span>{WHAT_DID_CIRCUIT_CHECK_HEADING}</span>
-        <span aria-hidden="true" className="text-slate-400">
+        <span aria-hidden="true" className="text-slate-500">
           {expanded ? '−' : '+'}
         </span>
       </button>
