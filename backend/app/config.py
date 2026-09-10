@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     reviewer_timeout_seconds: int = 120
     chat_model: str = "claude-sonnet-4-6"
 
+    # PRD 11 — dev alerting via a Slack incoming webhook. Unset = alerting off
+    # (the notifier no-ops), mirroring the Supabase "unconfigured -> skip" pattern.
+    slack_webhook_url: str = ""
+    # Globally mute alerts during known-noisy periods (load tests, fault injection),
+    # PRD 11 Mute/Tuning Control. Change applies on redeploy.
+    alerts_muted: bool = False
+    # Rolling dedup window for normal-priority alerts, in seconds (PRD 11 default 5 min).
+    alert_throttle_window_seconds: int = 300
+
     # Path to the built frontend SPA (see frontend/README.md). Empty string
     # falls back to the repo-root-relative frontend/dist — see app/main.py.
     frontend_dist_dir: str = ""
