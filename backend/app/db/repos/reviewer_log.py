@@ -25,6 +25,11 @@ async def write_reviewer_log(pool: asyncpg.Pool, result: ReviewerResult, request
                 status = EXCLUDED.status,
                 findings = EXCLUDED.findings,
                 reasoning_summary = EXCLUDED.reasoning_summary,
+                error_detail = CASE
+                    WHEN reviewer_log.error_detail IS NULL THEN EXCLUDED.error_detail
+                    WHEN EXCLUDED.error_detail IS NULL THEN reviewer_log.error_detail
+                    ELSE reviewer_log.error_detail || E'\\n---\\n' || EXCLUDED.error_detail
+                END,
                 prompt_hash = EXCLUDED.prompt_hash
             """,
             request_id,

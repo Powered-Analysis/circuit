@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timezone
 
 import anthropic
+import pydantic
 
 from app.config import settings
 from app.llm_client import build_anthropic_client
@@ -16,7 +17,6 @@ from app.models.output import (
     ReviewerCategory,
     ReviewerResult,
     ReviewerStatus,
-    Severity,
 )
 from app.reviewers._prompt_version import hash_prompt
 
@@ -310,22 +310,10 @@ def build_user_content(inp: CritiqueReviewerInput, multimodal: bool) -> str | li
 
 
 def _parse_findings(payload: dict, category: ReviewerCategory) -> list[Finding]:
-    findings = []
-    for item in payload.get("findings", []):
-        try:
-            severity = Severity(item.get("severity", "standard"))
-        except ValueError:
-            severity = Severity.standard
-        findings.append(Finding(
-            error_category=category,
-            severity=severity,
-            remediation_outlook=item.get("remediation_outlook", ""),
-            not_fixable=bool(item.get("not_fixable", False)),
-            evidence=item.get("evidence", ""),
-            explanation=item.get("explanation", ""),
-            next_step=item.get("next_step", ""),
-        ))
-    return findings
+    return [
+        Finding.model_validate({**item, "error_category": category})
+        for item in payload.get("findings", [])
+    ]
 
 
 class BaseCritiqueReviewer:
@@ -367,6 +355,19 @@ class BaseCritiqueReviewer:
                 prompt_hash=self.prompt_hash,
             )
 
+        if getattr(response, "stop_reason", None) == "refusal":
+            completed = datetime.now(timezone.utc)
+            return ReviewerResult(
+                category=self.category,
+                status=ReviewerStatus.api_error,
+                error_detail="Model refused to respond (stop_reason=refusal)",
+                started_at=started,
+                completed_at=completed,
+                latency_ms=int((completed - started).total_seconds() * 1000),
+                reviewer_backend=backend,
+                prompt_hash=self.prompt_hash,
+            )
+
         try:
             text_block = next(b for b in response.content if b.type == "text")
             payload: dict = json.loads(text_block.text)
@@ -399,7 +400,20 @@ class BaseCritiqueReviewer:
                 prompt_hash=self.prompt_hash,
             )
 
-        findings = _parse_findings(payload, self.category)
+        try:
+            findings = _parse_findings(payload, self.category)
+        except pydantic.ValidationError as exc:
+            return ReviewerResult(
+                category=self.category,
+                status=ReviewerStatus.schema_error,
+                error_detail=f"Finding validation failed: {exc}",
+                started_at=started,
+                completed_at=completed,
+                latency_ms=latency_ms,
+                reviewer_backend=backend,
+                prompt_hash=self.prompt_hash,
+            )
+
         tokens_in = response.usage.input_tokens if response.usage else None
         tokens_out = response.usage.output_tokens if response.usage else None
 
