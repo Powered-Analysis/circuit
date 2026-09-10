@@ -206,6 +206,12 @@ async def test_reviewer_that_times_out_once_then_succeeds_is_not_marked_unavaila
 # terminal. PRD 4a says PRD 4 "applies retry logic" to the context reviewer,
 # so the same falsifying scenarios apply here. This path had no direct test
 # coverage before this file.
+#
+# The timeout-specific scenarios below were added alongside PR #146/#148.
+# The non-timeout retryable statuses (`_CONTEXT_RETRYABLE_STATUSES` =
+# {api_error, schema_error}) mirror `_RETRYABLE_STATUSES` above but had no
+# tests of their own until the block at the bottom of this file — flagged as
+# the remaining gap on issue #43 after PR #148 landed.
 
 def _context_input() -> RawSubmissionInput:
     return RawSubmissionInput(pasted_text="A perfectly ordinary pasted analysis, well over the minimum length.")
@@ -238,6 +244,20 @@ def _context_success() -> ContextReviewerResult:
         analysis_type="observational",
         reasoning_summary="ok",
         status=ContextStatus.success,
+        started_at=now,
+        completed_at=now,
+        latency_ms=1,
+        reviewer_backend="test",
+    )
+
+
+def _context_error(status: ContextStatus, error_detail: str) -> ContextReviewerResult:
+    now = datetime.now(timezone.utc)
+    return ContextReviewerResult(
+        context_approved=False,
+        reasoning_summary="ok",
+        status=status,
+        error_detail=error_detail,
         started_at=now,
         completed_at=now,
         latency_ms=1,
@@ -292,3 +312,64 @@ async def test_context_reviewer_both_attempts_timing_out_records_both_reasons():
     assert result.status == ContextStatus.timeout
     assert "Timed out on retry after 0.05s" in result.error_detail
     assert "Initial failure" in result.error_detail
+
+
+async def test_context_reviewer_retry_once_on_api_error_then_succeeds():
+    """PRD 4 (via PRD 4a's 'applies retry logic' cross-reference): 'On API
+    error ... the dispatcher performs a single immediate retry.' Mirrors
+    `test_retry_once_on_api_error_then_succeeds` for the context reviewer —
+    a first-attempt api_error must not be terminal if the retry succeeds."""
+    reviewer = _ScriptedContextReviewer([
+        _context_error(ContextStatus.api_error, "first call: connection reset"),
+        _context_success(),
+    ])
+
+    result = await dispatcher_mod._run_context_reviewer_with_timeout(
+        reviewer, _context_input(), timeout_s=5
+    )
+
+    assert reviewer.calls == 2
+    assert result.status == ContextStatus.success
+    assert result.context_approved is True
+    assert "connection reset" in result.error_detail
+    assert "Succeeded on retry" in result.error_detail
+
+
+async def test_context_reviewer_retry_once_on_schema_error_then_succeeds():
+    """Same retry-once contract for schema_error (Pydantic validation
+    failure), mirroring `test_retry_once_on_schema_error_then_succeeds`."""
+    reviewer = _ScriptedContextReviewer([
+        _context_error(ContextStatus.schema_error, "first call: missing required field"),
+        _context_success(),
+    ])
+
+    result = await dispatcher_mod._run_context_reviewer_with_timeout(
+        reviewer, _context_input(), timeout_s=5
+    )
+
+    assert reviewer.calls == 2
+    assert result.status == ContextStatus.success
+    assert "missing required field" in result.error_detail
+
+
+async def test_context_reviewer_both_attempts_fail_marks_terminal_with_both_reasons():
+    """PRD 4: 'On second failure the row is logged with status = api_error
+    and the category is marked unavailable.' Mirrors
+    `test_both_attempts_fail_marks_category_unavailable_with_both_reasons` —
+    both failure reasons must be recorded, not just the last one, and
+    `context_approved` must be False so the submission doesn't silently
+    proceed past a gate that never actually ran to completion."""
+    reviewer = _ScriptedContextReviewer([
+        _context_error(ContextStatus.api_error, "first call: 503"),
+        _context_error(ContextStatus.schema_error, "second call: bad enum"),
+    ])
+
+    result = await dispatcher_mod._run_context_reviewer_with_timeout(
+        reviewer, _context_input(), timeout_s=5
+    )
+
+    assert reviewer.calls == 2
+    assert result.status == ContextStatus.api_error
+    assert result.context_approved is False
+    assert "first call: 503" in result.error_detail
+    assert "second call: bad enum" in result.error_detail
