@@ -30,12 +30,14 @@ MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_ATTACHMENTS = 5
 
 # Figures carry a ceiling below the 10 MB document cap: a base64-encoded image
-# inflates by 4/3, and the reviewer API caps a single image at ~5 MB of base64
-# payload, so an accepted figure's raw bytes must stay under 5 MB × 3/4 =
-# 3.75 MB (PRD 2 §Input Constraints). base64(3_750_000) ≈ 5_000_000 bytes, within
-# the API's image limit — so an accepted figure can't deterministically fail the
-# multimodal call. The 10 MB cap still governs reports.
-MAX_FIGURE_SIZE_BYTES = 3_750_000  # 3.75 MB
+# inflates by 4/3, and the Claude API (called directly, not via Bedrock/Vertex —
+# see fly_oidc_audience in config.py) caps a single base64-encoded image at 10 MB
+# (https://platform.claude.com/docs/en/build-with-claude/vision#request-limits;
+# the 5 MB figure once used here was the Bedrock/Vertex-only limit, not ours).
+# 4 MB of raw bytes encodes to ~5.33 MB of base64 — comfortably inside that 10 MB
+# ceiling — so an accepted figure can't deterministically fail the multimodal
+# call (PRD 2 §Input Constraints). The 10 MB cap still governs reports.
+MAX_FIGURE_SIZE_BYTES = 4_000_000  # 4 MB
 
 ACCEPTED_REPORT_MIME_TYPES = {
     "application/pdf",
@@ -45,28 +47,21 @@ ACCEPTED_REPORT_MIME_TYPES = {
     "text/rtf",
 }
 
-# Nicky's #35 ruling (2026-09-03): these five formats are accepted in beta, but
-# the vision API only ingests JPEG/PNG/GIF/WebP natively, so each is rasterized
-# to PNG at ingestion before it reaches any reviewer (issue #77 / dispatcher's
-# `_transcode_figures`). Because a rasterized PNG's byte size bears no relation
-# to the source file's raw size (a tiny SVG can rasterize far larger; a HEIC
-# decodes larger than its compressed form), `classify_attachment` below skips
-# the pre-transcode MAX_FIGURE_SIZE_BYTES check for these — the real ceiling is
-# enforced once, post-transcode, on the bytes that are actually sent to the API.
-TRANSCODABLE_FIGURE_MIME_TYPES = {
-    "image/heic",
-    "image/heif",
-    "image/svg+xml",
-    "image/tiff",
-    "image/bmp",
-}
-
+# Nicky's #35 ruling accepted HEIC/HEIF/SVG/TIFF/BMP on the premise that
+# rasterizing them to PNG at ingestion was just a format conversion. It wasn't:
+# a rasterized PNG's byte size bears no relation to the source file's raw size
+# (a tiny SVG can rasterize far larger; a HEIC decodes larger than its
+# compressed form), so the size Gate 1 sees at upload isn't the size that
+# actually reaches the API. Nicky reversed that ruling on review of this PR —
+# a file type can't be accepted if its processed size isn't known until after
+# upload, full stop — so these five stay rejected like any other unsupported
+# image format (see #35 conformance follow-up).
 ACCEPTED_FIGURE_MIME_TYPES = {
     "image/jpeg",
     "image/png",
     "image/gif",
     "image/webp",
-} | TRANSCODABLE_FIGURE_MIME_TYPES
+}
 
 
 def classify_attachment(att: RawAttachment, position: int) -> str:
@@ -76,9 +71,7 @@ def classify_attachment(att: RawAttachment, position: int) -> str:
     if att.size_bytes > MAX_FILE_SIZE_BYTES:
         return "rejected_size"
     if att.mime_type in ACCEPTED_FIGURE_MIME_TYPES:
-        # figure-specific ceiling (PRD 2) — skipped pre-transcode for the five
-        # rasterize-on-ingest formats; see TRANSCODABLE_FIGURE_MIME_TYPES above.
-        if att.mime_type not in TRANSCODABLE_FIGURE_MIME_TYPES and att.size_bytes > MAX_FIGURE_SIZE_BYTES:
+        if att.size_bytes > MAX_FIGURE_SIZE_BYTES:
             return "rejected_size"
         return "accepted"
     if att.mime_type in ACCEPTED_REPORT_MIME_TYPES:

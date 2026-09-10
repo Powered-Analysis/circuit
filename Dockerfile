@@ -33,12 +33,6 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     PYTHONUNBUFFERED=1
 
-# libcairo2 is a runtime-only shared library cairosvg loads via cffi to
-# rasterize SVG figures (issue #77) — pillow-heif's HEIC/HEIF decoding ships
-# its own bundled libheif in the wheel, so it needs nothing added here.
-RUN apt-get update && apt-get install -y --no-install-recommends libcairo2 \
-    && rm -rf /var/lib/apt/lists/*
-
 # Deps-first layer: only pyproject.toml + uv.lock, so a code-only change
 # below doesn't invalidate this (slow) dependency-resolution layer.
 COPY backend/pyproject.toml backend/uv.lock ./

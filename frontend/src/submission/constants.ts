@@ -4,8 +4,9 @@ import type { AttachmentType } from './types'
 // a client-side mirror so users get feedback before a round trip.
 export const MAX_PASTED_TEXT_CHARS = 50_000
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
-// Figures: lower ceiling so base64 stays within the reviewer API's ~5 MB image limit (PRD 2).
-export const MAX_FIGURE_SIZE_BYTES = 3_750_000
+// Figures: lower ceiling so base64 stays within the Claude API's 10 MB per-image
+// limit (PRD 2) — 4 MB of raw bytes encodes to ~5.33 MB of base64.
+export const MAX_FIGURE_SIZE_BYTES = 4_000_000
 export const MAX_ATTACHMENTS = 5
 
 export const ACCEPTED_REPORT_MIME_TYPES = new Set([
@@ -16,25 +17,15 @@ export const ACCEPTED_REPORT_MIME_TYPES = new Set([
   'text/rtf',
 ])
 
-// Rasterized to PNG server-side before reaching any reviewer (issue #77 /
-// Nicky's #35 ruling). A rasterized PNG's size doesn't track the source
-// file's raw size (a tiny SVG can rasterize far larger), so validateNewFile
-// skips the pre-transcode MAX_FIGURE_SIZE_BYTES check for these — same
-// reasoning as the backend's classify_attachment.
-export const TRANSCODABLE_FIGURE_MIME_TYPES = new Set([
-  'image/heic',
-  'image/heif',
-  'image/svg+xml',
-  'image/tiff',
-  'image/bmp',
-])
-
+// HEIC/HEIF/SVG/TIFF/BMP are rejected, not converted: their processed size
+// (post-rasterization) isn't knowable at upload time, so Gate 1 can't honestly
+// promise acceptance based on the raw file's size — same reasoning as the
+// backend's classify_attachment / ACCEPTED_FIGURE_MIME_TYPES.
 export const ACCEPTED_FIGURE_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
   'image/gif',
   'image/webp',
-  ...TRANSCODABLE_FIGURE_MIME_TYPES,
 ])
 
 /**
@@ -58,12 +49,6 @@ export const EXTENSION_MIME_FALLBACK: Record<string, { attachmentType: Attachmen
   '.png': { attachmentType: 'figure', mimeType: 'image/png' },
   '.gif': { attachmentType: 'figure', mimeType: 'image/gif' },
   '.webp': { attachmentType: 'figure', mimeType: 'image/webp' },
-  '.heic': { attachmentType: 'figure', mimeType: 'image/heic' },
-  '.heif': { attachmentType: 'figure', mimeType: 'image/heif' },
-  '.svg': { attachmentType: 'figure', mimeType: 'image/svg+xml' },
-  '.tif': { attachmentType: 'figure', mimeType: 'image/tiff' },
-  '.tiff': { attachmentType: 'figure', mimeType: 'image/tiff' },
-  '.bmp': { attachmentType: 'figure', mimeType: 'image/bmp' },
 }
 
 /**

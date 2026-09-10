@@ -204,7 +204,7 @@ export function SubmissionInterface({
 
         <p className="mt-2 text-xs text-slate-500">
           Drag files onto the text area, or use Upload. Up to {MAX_ATTACHMENTS} files — documents up
-          to 10 MB, figures up to 3.75 MB.
+          to 10 MB, figures up to 4 MB.
         </p>
 
         {attachments.length > 0 && (
