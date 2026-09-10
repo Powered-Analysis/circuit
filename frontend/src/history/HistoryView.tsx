@@ -17,7 +17,7 @@ const SHARE_DISCLOSURE = 'Anyone with this link can view this report.'
 // Mirrors the palette in ReportSummary.tsx's VERDICT_STYLES, kept as its own
 // map since this badge is compact list chrome rather than a full summary card.
 const VERDICT_BADGE_STYLES: Record<Verdict, string> = {
-  usable: 'border-slate-200 bg-slate-50 text-slate-700',
+  good_to_go: 'border-slate-200 bg-slate-50 text-slate-700',
   needs_revision: 'border-amber-200 bg-amber-50 text-amber-800',
   walk_away: 'border-red-200 bg-red-50 text-red-800',
 }

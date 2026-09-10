@@ -20,7 +20,7 @@ DO $$ BEGIN CREATE TYPE critique_status AS ENUM (
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN CREATE TYPE verdict_enum AS ENUM (
-    'usable', 'needs_revision', 'walk_away'
+    'good_to_go', 'needs_revision', 'walk_away'
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN CREATE TYPE severity_enum AS ENUM (
@@ -246,5 +246,20 @@ DO $$ BEGIN
         WHERE t.typname = 'critique_status' AND e.enumlabel = 'failed'
     ) THEN
         ALTER TYPE critique_status RENAME VALUE 'abandoned' TO 'failed';
+    END IF;
+END $$;
+
+-- verdict_enum: rename 'usable' to 'good_to_go' (Nicky's PR #155 review — the
+-- backend's stored/wire value must match the frontend's "Good to Go" display
+-- label; this decision is canonical and supersedes PRD 3/9's `usable` wording).
+DO $$ BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'verdict_enum' AND e.enumlabel = 'usable'
+    ) AND NOT EXISTS (
+        SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'verdict_enum' AND e.enumlabel = 'good_to_go'
+    ) THEN
+        ALTER TYPE verdict_enum RENAME VALUE 'usable' TO 'good_to_go';
     END IF;
 END $$;
