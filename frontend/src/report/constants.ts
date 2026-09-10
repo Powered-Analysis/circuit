@@ -14,7 +14,7 @@ export const CATEGORY_LABELS: Record<ReviewerCategory, string> = {
 }
 
 export const VERDICT_LABELS: Record<Verdict, string> = {
-  usable: 'Usable',
+  usable: 'Good to Go',
   needs_revision: 'Needs Revision',
   walk_away: 'Walk Away',
 }

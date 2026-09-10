@@ -216,7 +216,7 @@
       document.getElementById('report-section').style.display = 'block';
       const v = data.verdict;
       const el = document.getElementById('verdict-display');
-      el.textContent = { usable: '✓ Usable', needs_revision: '⚠ Needs Revision', walk_away: '✗ Walk Away' }[v] || v;
+      el.textContent = { usable: '✓ Good to Go', needs_revision: '⚠ Needs Revision', walk_away: '✗ Walk Away' }[v] || v;
       el.className = `verdict ${v}`;
       document.getElementById('meta-display').textContent =
         `${data.finding_count} finding(s) · highest severity: ${data.highest_severity || 'none'}`;

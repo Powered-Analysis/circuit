@@ -1,5 +1,5 @@
 import { useFocusTrap } from '../lib/useFocusTrap'
-import { FullDisclosureList, ONE_SENTENCE_ORIENTATION } from '../submission/PrivacyDisclosure'
+import { FullDisclosureBody, ONE_SENTENCE_ORIENTATION } from '../submission/PrivacyDisclosure'
 
 interface PrivacyDisclosureDialogProps {
   onClose: () => void
@@ -42,7 +42,7 @@ export function PrivacyDisclosureDialog({ onClose }: PrivacyDisclosureDialogProp
         </div>
         <p className="mt-2 text-sm text-slate-600">{ONE_SENTENCE_ORIENTATION}</p>
         <div className="mt-4 max-h-72 overflow-y-auto rounded-md border border-slate-100 bg-slate-50 p-4 text-sm text-slate-700">
-          <FullDisclosureList />
+          <FullDisclosureBody />
         </div>
         <button
           type="button"
