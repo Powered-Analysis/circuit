@@ -48,6 +48,7 @@ from app.models.output import (
     ReviewerResult,
     ReviewerStatus,
 )
+from app.notifier import notifier
 from app.report_html import render_report_html
 from app.reviewers import build_reviewer_registry
 from app.reviewers.context_reviewer import ContextReviewer
@@ -157,6 +158,11 @@ async def _persist_attachments(pool: asyncpg.Pool, inp: RawSubmissionInput, gate
 # category, which is fine since reviewers run in parallel: the critical path
 # is the slowest category, not the sum.
 _RETRYABLE_STATUSES = {ReviewerStatus.api_error, ReviewerStatus.schema_error}
+
+# Terminal (non-retriable-again) failure statuses a reviewer can end on after
+# retries are exhausted — used in Phase 3 to separate healthy results from
+# ones PRD 11 needs to alert on.
+_TERMINAL_REVIEWER_STATUSES = {ReviewerStatus.timeout, ReviewerStatus.api_error, ReviewerStatus.schema_error}
 
 
 async def _attempt(
@@ -371,6 +377,7 @@ async def dispatch(
     await write_context_log(pool, context_result, inp.request_id)
 
     if context_result.status != ContextStatus.success:
+        notifier.context_failed(inp.request_id, context_result)  # PRD 11 — submission-fatal: context reviewer failed to run
         # Execution failure (timeout/api_error/schema_error), not a content rejection — the
         # `error` event is the SSE contract's distinct non-rejection failure channel.
         yield _sse("error", {
@@ -452,15 +459,18 @@ async def dispatch(
         step += 1
 
     # ── Phase 3 — aggregation, chat handoff ───────────────────────────────────
-    successful = [r for r in reviewer_results.values() if r.status not in {
-        ReviewerStatus.timeout, ReviewerStatus.api_error, ReviewerStatus.schema_error
-    }]
+    successful = [r for r in reviewer_results.values() if r.status not in _TERMINAL_REVIEWER_STATUSES]
+    failed = {cat: r for cat, r in reviewer_results.items() if r.status in _TERMINAL_REVIEWER_STATUSES}
     if not successful:
+        notifier.all_reviewers_failed(inp.request_id, failed)  # PRD 11 — submission-fatal: every critique reviewer failed
         await fail_critique_log(pool, inp.request_id)
         yield _sse("review_failed", {
             "message": "All reviewers failed or timed out. Please try again in a moment."
         })
         return
+
+    for cat, r in failed.items():
+        notifier.reviewer_failed(inp.request_id, cat, r)  # PRD 11 — single-reviewer failure, normal-priority (report still shipped for the rest)
 
     report = assemble_report(inp.request_id, session_id, reviewer_results)
     latency_ms_total = int((time.monotonic() - wall_start) * 1000)

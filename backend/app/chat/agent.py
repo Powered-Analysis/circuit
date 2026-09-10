@@ -11,6 +11,7 @@ from app.db.repos.chat_log import write_chat_turn
 from app.dispatcher.session_store import SessionState
 from app.llm_client import build_anthropic_client
 from app.models.output import ReviewerStatus
+from app.notifier import notifier
 from app.reviewers._prompt_version import hash_prompt
 
 logger = logging.getLogger(__name__)
@@ -209,10 +210,11 @@ async def process_message(state: SessionState, user_content: str, source: str = 
         cache_read = getattr(final_msg.usage, "cache_read_input_tokens", None)
         cache_write = getattr(final_msg.usage, "cache_creation_input_tokens", None)
 
-    except Exception:
+    except Exception as exc:
         logger.exception(
             "Chat turn failed for request_id=%s turn_index=%d", state.request_id, user_turn_index
         )
+        notifier.chat_failed(state.request_id, f"{type(exc).__name__}: {exc}")  # PRD 11 — chat-agent failure (PRD 4b in-scope)
         # A failed turn has no assistant reply, so leaving the user message in the
         # in-memory history would silently merge into the next turn (the API
         # collapses consecutive same-role messages) — pop it before returning.
