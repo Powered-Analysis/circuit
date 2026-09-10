@@ -21,19 +21,19 @@ def derive_verdict(findings: list[Finding]) -> Verdict:
     walk_away      — any finding is both critical severity AND not_fixable=True
     needs_revision — any critical finding (all critical findings are necessarily
                      fixable at this point, since walk_away already took priority)
-    usable         — no critical findings: an empty finding set, or any number of
+    good_to_go     — no critical findings: an empty finding set, or any number of
                      standard findings (including standard findings marked
                      not_fixable, which do not destroy the analysis)
     """
     if not findings:
-        return Verdict.usable
+        return Verdict.good_to_go
     for f in findings:
         if f.severity == Severity.critical and f.not_fixable:
             return Verdict.walk_away
     for f in findings:
         if f.severity == Severity.critical:
             return Verdict.needs_revision
-    return Verdict.usable
+    return Verdict.good_to_go
 
 
 _SEVERITY_RANK = {Severity.critical: 0, Severity.standard: 1}
