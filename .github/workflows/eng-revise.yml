@@ -29,7 +29,7 @@ jobs:
        github.event.issue.pull_request != null &&
        github.event.issue.state == 'open')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Resolve PR state and head ref
         id: pr
@@ -122,7 +122,7 @@ jobs:
           # Supabase project (issue #70) — see eng-cycle.yml's identical
           # wiring and docs/team/ops.md § Secrets map.
           settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1", "DATABASE_URL": "${{ secrets.DATABASE_URL }}", "SUPABASE_URL": "${{ secrets.SUPABASE_URL }}", "SUPABASE_PUBLISHABLE_KEY": "${{ secrets.SUPABASE_PUBLISHABLE_KEY }}", "SUPABASE_SECRET_KEY": "${{ secrets.SUPABASE_SECRET_KEY }}"}}'
-          claude_args: --model claude-sonnet-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 120 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the senior engineer responding to Nicky's review on PR
             #${{ steps.pr.outputs.number }}. Follow the revision procedure in
