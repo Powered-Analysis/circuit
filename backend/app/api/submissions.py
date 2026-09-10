@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 from app.auth import AuthenticatedUser, require_user
 from app.db.connection import get_pool
 from app.dispatcher.dispatcher import dispatch
-from app.models.input import RawAttachment, RawSubmissionInput, ACCEPTED_FIGURE_MIME_TYPES
+from app.models.input import RawAttachment, RawSubmissionInput
 
 router = APIRouter()
 
@@ -23,7 +23,7 @@ async def submit(
     for i, f in enumerate(files):
         content = await f.read()
         mime = f.content_type or "application/octet-stream"
-        att_type = "figure" if mime in ACCEPTED_FIGURE_MIME_TYPES else "report"
+        att_type = "figure" if mime.startswith("image/") else "report"
         attachments.append(RawAttachment(
             content_bytes=content,
             mime_type=mime,

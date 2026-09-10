@@ -29,10 +29,17 @@ MAX_PASTED_TEXT_CHARS = 50_000
 MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_ATTACHMENTS = 5
 
+# Figures carry a ceiling below the 10 MB document cap: a base64-encoded image
+# inflates by 4/3, and the reviewer API caps a single image at ~5 MB of base64
+# payload, so an accepted figure's raw bytes must stay under 5 MB × 3/4 =
+# 3.75 MB (PRD 2 §Input Constraints). base64(3_750_000) ≈ 5_000_000 bytes, within
+# the API's image limit — so an accepted figure can't deterministically fail the
+# multimodal call. The 10 MB cap still governs reports.
+MAX_FIGURE_SIZE_BYTES = 3_750_000  # 3.75 MB
+
 ACCEPTED_REPORT_MIME_TYPES = {
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/msword",
     "text/markdown",
     "text/plain",
     "text/rtf",
@@ -40,17 +47,9 @@ ACCEPTED_REPORT_MIME_TYPES = {
 
 ACCEPTED_FIGURE_MIME_TYPES = {
     "image/jpeg",
-    "image/jpg",
     "image/png",
     "image/gif",
-    "image/bmp",
-    "image/tiff",
     "image/webp",
-    "image/avif",
-    "image/heic",
-    "image/heif",
-    "image/x-icon",
-    "image/svg+xml",
 }
 
 
@@ -60,6 +59,10 @@ def classify_attachment(att: RawAttachment, position: int) -> str:
         return "rejected_count"
     if att.size_bytes > MAX_FILE_SIZE_BYTES:
         return "rejected_size"
-    if att.mime_type not in ACCEPTED_FIGURE_MIME_TYPES | ACCEPTED_REPORT_MIME_TYPES:
-        return "rejected_type"
-    return "accepted"
+    if att.mime_type in ACCEPTED_FIGURE_MIME_TYPES:
+        if att.size_bytes > MAX_FIGURE_SIZE_BYTES:  # figure-specific ceiling (PRD 2)
+            return "rejected_size"
+        return "accepted"
+    if att.mime_type in ACCEPTED_REPORT_MIME_TYPES:
+        return "accepted"
+    return "rejected_type"

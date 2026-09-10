@@ -30,10 +30,12 @@ from app.dispatcher.aggregator import assemble_report
 from app.dispatcher.session_store import SessionState, session_store
 from app.models.input import (
     MAX_ATTACHMENTS,
+    MAX_FIGURE_SIZE_BYTES,
     MAX_FILE_SIZE_BYTES,
     MAX_PASTED_TEXT_CHARS,
     ACCEPTED_FIGURE_MIME_TYPES,
     ACCEPTED_REPORT_MIME_TYPES,
+    RawAttachment,
     RawSubmissionInput,
     classify_attachment,
 )
@@ -59,6 +61,26 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
+# DjVu and similar scanned-document formats carry an image/* MIME but are
+# documents — PRD 2 lists .djvu among formats to convert to PDF/.docx, not an
+# image to convert to PNG/JPEG. Keep them out of the image-copy branch below.
+_DOCUMENT_IMAGE_MIME_TYPES = {"image/vnd.djvu"}
+
+
+def _unsupported_type_rejection(att: RawAttachment) -> tuple[str, str]:
+    """Per-type Gate 1 rejection copy (PRD 2 §Input Types): an honest, actionable
+    conversion suggestion tailored to what the file is. The rejection *type* stays
+    `unsupported_file_type` for every unsupported format — only the message varies —
+    so downstream consumers keyed on the code (the frontend's GATE1_ERROR_CODES) are
+    unaffected."""
+    name = att.filename
+    if att.mime_type == "application/msword":
+        return ("unsupported_file_type", f"'{name}' is a legacy .doc file — save as .docx or PDF and re-upload.")
+    if att.mime_type.startswith("image/") and att.mime_type not in _DOCUMENT_IMAGE_MIME_TYPES:
+        return ("unsupported_file_type", f"'{name}' is an unsupported image format — convert to PNG or JPEG and re-upload.")
+    return ("unsupported_file_type", f"'{name}' is an unsupported file type — convert to PDF or .docx and re-upload.")
+
+
 def _gate1_validate(inp: RawSubmissionInput) -> tuple[bool, str, str]:
     """Returns (ok, rejection_type, rejection_message)."""
     if inp.pasted_text and len(inp.pasted_text) > MAX_PASTED_TEXT_CHARS:
@@ -71,13 +93,19 @@ def _gate1_validate(inp: RawSubmissionInput) -> tuple[bool, str, str]:
     # rejected with per-attachment feedback" — collect every failing
     # attachment's reason instead of short-circuiting on the first, so a
     # submission with several bad files names all of them in one message.
-    all_accepted = ACCEPTED_FIGURE_MIME_TYPES | ACCEPTED_REPORT_MIME_TYPES
     failures: list[tuple[str, str]] = []
     for att in inp.attachments:
         if att.size_bytes > MAX_FILE_SIZE_BYTES:
             failures.append(("file_too_large", f"'{att.filename}' exceeds the 10 MB file size limit."))
-        elif att.mime_type not in all_accepted:
-            failures.append(("unsupported_file_type", f"'{att.filename}' has an unsupported file type."))
+        elif att.mime_type in ACCEPTED_FIGURE_MIME_TYPES:
+            if att.size_bytes > MAX_FIGURE_SIZE_BYTES:
+                failures.append((
+                    "figure_too_large",
+                    f"'{att.filename}' is too large — figures must be under 3.75 MB so we can "
+                    f"send them to the reviewer. Try exporting it at a lower resolution.",
+                ))
+        elif att.mime_type not in ACCEPTED_REPORT_MIME_TYPES:
+            failures.append(_unsupported_type_rejection(att))
     if not failures:
         return True, "", ""
     if len(failures) == 1:

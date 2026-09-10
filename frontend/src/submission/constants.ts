@@ -4,12 +4,13 @@ import type { AttachmentType } from './types'
 // a client-side mirror so users get feedback before a round trip.
 export const MAX_PASTED_TEXT_CHARS = 50_000
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
+// Figures: lower ceiling so base64 stays within the reviewer API's ~5 MB image limit (PRD 2).
+export const MAX_FIGURE_SIZE_BYTES = 3_750_000
 export const MAX_ATTACHMENTS = 5
 
 export const ACCEPTED_REPORT_MIME_TYPES = new Set([
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/msword',
   'text/markdown',
   'text/plain',
   'text/rtf',
@@ -17,17 +18,9 @@ export const ACCEPTED_REPORT_MIME_TYPES = new Set([
 
 export const ACCEPTED_FIGURE_MIME_TYPES = new Set([
   'image/jpeg',
-  'image/jpg',
   'image/png',
   'image/gif',
-  'image/bmp',
-  'image/tiff',
   'image/webp',
-  'image/avif',
-  'image/heic',
-  'image/heif',
-  'image/x-icon',
-  'image/svg+xml',
 ])
 
 /**
@@ -42,7 +35,6 @@ export const EXTENSION_MIME_FALLBACK: Record<string, { attachmentType: Attachmen
     attachmentType: 'report',
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   },
-  '.doc': { attachmentType: 'report', mimeType: 'application/msword' },
   '.md': { attachmentType: 'report', mimeType: 'text/markdown' },
   '.markdown': { attachmentType: 'report', mimeType: 'text/markdown' },
   '.txt': { attachmentType: 'report', mimeType: 'text/plain' },
@@ -51,15 +43,7 @@ export const EXTENSION_MIME_FALLBACK: Record<string, { attachmentType: Attachmen
   '.jpeg': { attachmentType: 'figure', mimeType: 'image/jpeg' },
   '.png': { attachmentType: 'figure', mimeType: 'image/png' },
   '.gif': { attachmentType: 'figure', mimeType: 'image/gif' },
-  '.bmp': { attachmentType: 'figure', mimeType: 'image/bmp' },
-  '.tif': { attachmentType: 'figure', mimeType: 'image/tiff' },
-  '.tiff': { attachmentType: 'figure', mimeType: 'image/tiff' },
   '.webp': { attachmentType: 'figure', mimeType: 'image/webp' },
-  '.avif': { attachmentType: 'figure', mimeType: 'image/avif' },
-  '.heic': { attachmentType: 'figure', mimeType: 'image/heic' },
-  '.heif': { attachmentType: 'figure', mimeType: 'image/heif' },
-  '.ico': { attachmentType: 'figure', mimeType: 'image/x-icon' },
-  '.svg': { attachmentType: 'figure', mimeType: 'image/svg+xml' },
 }
 
 /**
@@ -88,6 +72,7 @@ export const GATE1_ERROR_CODES = new Set([
   'empty_submission',
   'too_many_attachments',
   'file_too_large',
+  'figure_too_large',
   'unsupported_file_type',
   'invalid_attachments',
 ])
