@@ -139,7 +139,9 @@ class CritiqueReviewerInput(BaseModel):
 # ── Assembled report ──────────────────────────────────────────────────────────
 
 class Verdict(str, Enum):
-    usable = "usable"
+    # Member name stays `usable` (see backend/tests/ references); only the wire/stored
+    # value changed to `good_to_go` per Nicky's PR #155 review (canonical, supersedes PRD 3/9).
+    usable = "good_to_go"
     needs_revision = "needs_revision"
     walk_away = "walk_away"
 

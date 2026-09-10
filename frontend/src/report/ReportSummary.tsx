@@ -10,7 +10,7 @@ interface ReportSummaryProps {
 }
 
 const VERDICT_STYLES: Record<Verdict, { container: string; heading: string }> = {
-  usable: {
+  good_to_go: {
     container: 'rounded-lg border border-slate-200 bg-white p-6',
     heading: 'text-slate-900',
   },

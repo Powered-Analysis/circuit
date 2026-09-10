@@ -12,7 +12,7 @@ export type ReviewerCategory =
 export type Severity = 'critical' | 'standard'
 
 /** Mirrors `backend/app/models/output.py::Verdict`. */
-export type Verdict = 'usable' | 'needs_revision' | 'walk_away'
+export type Verdict = 'good_to_go' | 'needs_revision' | 'walk_away'
 
 /** `reviewer_log.status` values that surface as the "technical failure" outcome state (PRD 3). */
 export type UnavailableReason = 'timeout' | 'api_error' | 'schema_error'

@@ -14,7 +14,7 @@ export const CATEGORY_LABELS: Record<ReviewerCategory, string> = {
 }
 
 export const VERDICT_LABELS: Record<Verdict, string> = {
-  usable: 'Usable',
+  good_to_go: 'Good to Go',
   needs_revision: 'Needs Revision',
   walk_away: 'Walk Away',
 }
@@ -39,7 +39,7 @@ export function verdictSubhead(verdict: Verdict, findingCount: number): string {
       return 'Structural flaw — do not act on this analysis.'
     case 'needs_revision':
       return `${findingCount} findings require attention before use.`
-    case 'usable':
+    case 'good_to_go':
       return findingCount === 0 ? ZERO_FINDING_USABLE_SUBHEAD : 'Proceed — review findings below.'
   }
 }
