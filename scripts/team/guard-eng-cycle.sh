@@ -52,15 +52,15 @@ if [ -n "${FORCE_ISSUE:-}" ]; then
 fi
 
 # Candidates: open issues in the launch milestone labeled 'cycle', excluding
-# 'blocked' and 'needs-nicky'. Prefer one already 'in-progress' (crash
-# recovery, and exempt from the dependency check below - if it was eligible
-# enough to start, it's eligible enough to finish). Otherwise prefer one
-# labeled 'priority-now' (the PM's lever to queue-jump a newly-filed issue
+# 'blocked', `post-launch`, and 'needs-nicky'. Prefer one already 'in-progress' 
+# (crash recovery, and exempt from the dependency check below - if it was 
+# eligible enough to start, it's eligible enough to finish). Otherwise prefer 
+# one labeled 'priority-now' (the PM's lever to queue-jump a newly-filed issue
 # ahead of the pre-seeded backlog), else the lowest-numbered remaining
 # dependency-satisfied issue.
 candidates=$(gh issue list --repo "$REPO" --milestone "$MILESTONE" --label cycle \
   --state open --json number,title,body,labels --limit 200 \
-  --jq '[.[] | select((.labels | map(.name) | any(. == "blocked" or . == "needs-nicky")) | not)]')
+  --jq '[.[] | select((.labels | map(.name) | any(. == "blocked" or . == "needs-nicky" or . == "post-launch")) | not)]')
 
 in_progress=$(echo "$candidates" | jq '[.[] | select(.labels | map(.name) | any(. == "in-progress"))] | sort_by(.number) | first')
 
