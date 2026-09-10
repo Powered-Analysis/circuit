@@ -16,11 +16,25 @@ export const ACCEPTED_REPORT_MIME_TYPES = new Set([
   'text/rtf',
 ])
 
+// Rasterized to PNG server-side before reaching any reviewer (issue #77 /
+// Nicky's #35 ruling). A rasterized PNG's size doesn't track the source
+// file's raw size (a tiny SVG can rasterize far larger), so validateNewFile
+// skips the pre-transcode MAX_FIGURE_SIZE_BYTES check for these — same
+// reasoning as the backend's classify_attachment.
+export const TRANSCODABLE_FIGURE_MIME_TYPES = new Set([
+  'image/heic',
+  'image/heif',
+  'image/svg+xml',
+  'image/tiff',
+  'image/bmp',
+])
+
 export const ACCEPTED_FIGURE_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
   'image/gif',
   'image/webp',
+  ...TRANSCODABLE_FIGURE_MIME_TYPES,
 ])
 
 /**
@@ -44,6 +58,12 @@ export const EXTENSION_MIME_FALLBACK: Record<string, { attachmentType: Attachmen
   '.png': { attachmentType: 'figure', mimeType: 'image/png' },
   '.gif': { attachmentType: 'figure', mimeType: 'image/gif' },
   '.webp': { attachmentType: 'figure', mimeType: 'image/webp' },
+  '.heic': { attachmentType: 'figure', mimeType: 'image/heic' },
+  '.heif': { attachmentType: 'figure', mimeType: 'image/heif' },
+  '.svg': { attachmentType: 'figure', mimeType: 'image/svg+xml' },
+  '.tif': { attachmentType: 'figure', mimeType: 'image/tiff' },
+  '.tiff': { attachmentType: 'figure', mimeType: 'image/tiff' },
+  '.bmp': { attachmentType: 'figure', mimeType: 'image/bmp' },
 }
 
 /**

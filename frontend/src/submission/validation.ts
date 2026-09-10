@@ -6,6 +6,7 @@ import {
   MAX_FIGURE_SIZE_BYTES,
   MAX_FILE_SIZE_BYTES,
   MAX_PASTED_TEXT_CHARS,
+  TRANSCODABLE_FIGURE_MIME_TYPES,
 } from './constants'
 import type { AttachmentType } from './types'
 
@@ -43,7 +44,11 @@ export function validateNewFile(file: File, currentAttachmentCount: number): Fil
   if (!classified) {
     return { ok: false, reason: `"${file.name}" isn't a supported file type.` }
   }
-  if (classified.attachmentType === 'figure' && file.size > MAX_FIGURE_SIZE_BYTES) {
+  if (
+    classified.attachmentType === 'figure' &&
+    !TRANSCODABLE_FIGURE_MIME_TYPES.has(classified.mimeType) &&
+    file.size > MAX_FIGURE_SIZE_BYTES
+  ) {
     return {
       ok: false,
       reason: `"${file.name}" is too large — figures must be under 3.75 MB. Try exporting it at a lower resolution.`,

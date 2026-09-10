@@ -11,6 +11,7 @@ Yields SSE events (Stream A) as reviewers complete.
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import logging
 import time
@@ -18,6 +19,9 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import asyncpg
+import cairosvg
+import pillow_heif
+from PIL import Image
 
 from app.config import settings
 from app.db.repos.context_log import write_context_log
@@ -35,6 +39,7 @@ from app.models.input import (
     MAX_PASTED_TEXT_CHARS,
     ACCEPTED_FIGURE_MIME_TYPES,
     ACCEPTED_REPORT_MIME_TYPES,
+    TRANSCODABLE_FIGURE_MIME_TYPES,
     RawAttachment,
     RawSubmissionInput,
     classify_attachment,
@@ -55,6 +60,10 @@ from app.storage import upload_attachment, upload_report_html
 from app.version import APP_VERSION
 
 logger = logging.getLogger(__name__)
+
+# HEIC/HEIF decoding runs through Pillow's plugin hook — registering it once at
+# import time (rather than per-call) is the documented pillow-heif usage.
+pillow_heif.register_heif_opener()
 
 
 def _sse(event: str, data: dict) -> str:
@@ -98,7 +107,10 @@ def _gate1_validate(inp: RawSubmissionInput) -> tuple[bool, str, str]:
         if att.size_bytes > MAX_FILE_SIZE_BYTES:
             failures.append(("file_too_large", f"'{att.filename}' exceeds the 10 MB file size limit."))
         elif att.mime_type in ACCEPTED_FIGURE_MIME_TYPES:
-            if att.size_bytes > MAX_FIGURE_SIZE_BYTES:
+            # The five rasterize-on-ingest formats (HEIC/HEIF/SVG/TIFF/BMP) skip this
+            # pre-transcode ceiling — their raw size doesn't predict the rasterized PNG's
+            # size, so the real check runs post-transcode in _transcode_figures instead.
+            if att.mime_type not in TRANSCODABLE_FIGURE_MIME_TYPES and att.size_bytes > MAX_FIGURE_SIZE_BYTES:
                 failures.append((
                     "figure_too_large",
                     f"'{att.filename}' is too large — figures must be under 3.75 MB so we can "
@@ -106,6 +118,59 @@ def _gate1_validate(inp: RawSubmissionInput) -> tuple[bool, str, str]:
                 ))
         elif att.mime_type not in ACCEPTED_REPORT_MIME_TYPES:
             failures.append(_unsupported_type_rejection(att))
+    if not failures:
+        return True, "", ""
+    if len(failures) == 1:
+        rejection_type, message = failures[0]
+        return False, rejection_type, message
+    combined_message = " ".join(message for _, message in failures)
+    return False, "invalid_attachments", combined_message
+
+
+def _transcode_to_png(att: RawAttachment) -> bytes:
+    """Rasterizes a HEIC/HEIF/SVG/TIFF/BMP figure to PNG so it reaches the vision
+    API in a format it accepts natively (issue #77 / Nicky's #35 ruling). Raises on
+    a corrupt or unreadable source file — the caller turns that into an honest
+    Gate 1-style rejection rather than a content rejection deep in the pipeline."""
+    if att.mime_type == "image/svg+xml":
+        return cairosvg.svg2png(bytestring=att.content_bytes)
+    image = Image.open(io.BytesIO(att.content_bytes))
+    buffer = io.BytesIO()
+    image.convert("RGB").save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _transcode_figures(inp: RawSubmissionInput) -> tuple[bool, str, str]:
+    """Rasterizes every HEIC/HEIF/SVG/TIFF/BMP figure to PNG once, in place, right
+    after Gate 1 passes and before persistence or any reviewer sees the attachment —
+    PRD 4a's single-pass normalization principle, the same reasoning as one-time text
+    extraction. Mirrors _gate1_validate's (ok, rejection_type, rejection_message)
+    contract, including its per-attachment failure collection, so a corrupt file or
+    an over-ceiling rasterized image surfaces as the same honest Gate 1-shaped error
+    rather than an opaque failure further down the pipeline."""
+    failures: list[tuple[str, str]] = []
+    for att in inp.attachments:
+        if att.mime_type not in TRANSCODABLE_FIGURE_MIME_TYPES:
+            continue
+        try:
+            png_bytes = _transcode_to_png(att)
+        except Exception:
+            failures.append((
+                "unsupported_file_type",
+                f"'{att.filename}' couldn't be read as a valid image — it may be corrupt "
+                f"or malformed. Try re-exporting it and re-uploading.",
+            ))
+            continue
+        if len(png_bytes) > MAX_FIGURE_SIZE_BYTES:
+            failures.append((
+                "figure_too_large",
+                f"'{att.filename}' is too large once converted — figures must be under 3.75 MB "
+                f"so we can send them to the reviewer. Try exporting it at a lower resolution.",
+            ))
+            continue
+        att.content_bytes = png_bytes
+        att.mime_type = "image/png"
+        att.size_bytes = len(png_bytes)
     if not failures:
         return True, "", ""
     if len(failures) == 1:
@@ -329,6 +394,11 @@ async def dispatch(
 
     # ── Gate 1 ────────────────────────────────────────────────────────────────
     ok, rejection_type, rejection_message = _gate1_validate(inp)
+    if ok:
+        # Rasterize HEIC/HEIF/SVG/TIFF/BMP figures to PNG once, here, before
+        # persistence or any reviewer sees them (issue #77). Runs off the event
+        # loop since Pillow/cairosvg decoding is CPU-bound, not I/O-bound.
+        ok, rejection_type, rejection_message = await asyncio.to_thread(_transcode_figures, inp)
     await create_submission(pool, inp, validated=ok, app_version=APP_VERSION)
     await _persist_attachments(pool, inp, gate1_ok=ok)
 

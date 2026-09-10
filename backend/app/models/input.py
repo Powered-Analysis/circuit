@@ -45,12 +45,28 @@ ACCEPTED_REPORT_MIME_TYPES = {
     "text/rtf",
 }
 
+# Nicky's #35 ruling (2026-09-03): these five formats are accepted in beta, but
+# the vision API only ingests JPEG/PNG/GIF/WebP natively, so each is rasterized
+# to PNG at ingestion before it reaches any reviewer (issue #77 / dispatcher's
+# `_transcode_figures`). Because a rasterized PNG's byte size bears no relation
+# to the source file's raw size (a tiny SVG can rasterize far larger; a HEIC
+# decodes larger than its compressed form), `classify_attachment` below skips
+# the pre-transcode MAX_FIGURE_SIZE_BYTES check for these — the real ceiling is
+# enforced once, post-transcode, on the bytes that are actually sent to the API.
+TRANSCODABLE_FIGURE_MIME_TYPES = {
+    "image/heic",
+    "image/heif",
+    "image/svg+xml",
+    "image/tiff",
+    "image/bmp",
+}
+
 ACCEPTED_FIGURE_MIME_TYPES = {
     "image/jpeg",
     "image/png",
     "image/gif",
     "image/webp",
-}
+} | TRANSCODABLE_FIGURE_MIME_TYPES
 
 
 def classify_attachment(att: RawAttachment, position: int) -> str:
@@ -60,7 +76,9 @@ def classify_attachment(att: RawAttachment, position: int) -> str:
     if att.size_bytes > MAX_FILE_SIZE_BYTES:
         return "rejected_size"
     if att.mime_type in ACCEPTED_FIGURE_MIME_TYPES:
-        if att.size_bytes > MAX_FIGURE_SIZE_BYTES:  # figure-specific ceiling (PRD 2)
+        # figure-specific ceiling (PRD 2) — skipped pre-transcode for the five
+        # rasterize-on-ingest formats; see TRANSCODABLE_FIGURE_MIME_TYPES above.
+        if att.mime_type not in TRANSCODABLE_FIGURE_MIME_TYPES and att.size_bytes > MAX_FIGURE_SIZE_BYTES:
             return "rejected_size"
         return "accepted"
     if att.mime_type in ACCEPTED_REPORT_MIME_TYPES:
