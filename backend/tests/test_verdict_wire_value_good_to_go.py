@@ -1,36 +1,15 @@
 """
-Verdict wire/stored value regression — confirms the `usable` verdict's
+Verdict wire/stored value regression — confirms the `good_to_go` verdict's
 *stored/wire* enum value is `good_to_go` in both `app/models/output.py` and
 `app/db/schema.sql`.
 
-History (why this file doesn't say what it used to): this suite originally
-asserted the wire value must stay `usable`, per PRD 3/4/9's text and issue
-#104's "explicitly out of scope: wire/DB values unchanged" acceptance
-criterion (see git history for that version, `test_verdict_wire_value_
-unchanged.py`, PR #159's first revision). Those 5 tests failed against
-`main` as an intentional discrepancy finding per docs/team/sdet.md.
-
-Nicky arbitrated the discrepancy directly on PR #155's review thread:
-"Change all backend references to the enum value `usable` to `good_to_go`
-... Treat my decision as canonical and superseding any current PRDs."
-The engineer's PR #155 revision (`5d08c10`) made that change; `main` has
-carried `Verdict.usable`'s *value* (member name unchanged, see issue #158)
-as `"good_to_go"` since. Per docs/team/sdet.md's revision procedure, a
-comment that turns out to be a genuine spec ambiguity Nicky arbitrated may
-be resolved by adjusting the assertion *because* Nicky arbitrated it — this
-file now pins the arbitrated value as a regression guard instead of
-re-asserting stale PRD text.
-
-PRD 3/4/9 and technical_architecture_spec.md still read "usable" as of this
-revision; reconciling them is circuit-prds/PM work, tracked separately (see
-the PR comment map for the tracking issue), not something this suite can or
-should paper over by asserting spec text known to be superseded.
-
-The Python enum *member name* (`Verdict.usable`) is intentionally left
-alone here — renaming it is production code (issue #158), out of scope for
-this loop (docs/team/sdet.md's "own `backend/tests/` outright" boundary is
-about test authorship, not license to drive a production rename via test
-assertions).
+Nicky arbitrated on PR #155's review thread that all backend references to
+the verdict enum — value and, per issue #158, the Python member name too —
+must read `good_to_go`, superseding PRD 3/4/9's then-current "usable"
+wording (those PRDs are not yet updated; reconciling them is circuit-prds/
+PM work, tracked separately). Issue #158 completed the member rename on
+`main`; this file pins the resulting `Verdict.good_to_go` contract as a
+regression guard rather than re-asserting the superseded PRD text.
 """
 from __future__ import annotations
 
@@ -58,24 +37,28 @@ from app.models.output import (
 SCHEMA_SQL_PATH = Path(__file__).resolve().parent.parent / "app" / "db" / "schema.sql"
 
 
-def test_verdict_usable_member_wire_value_is_good_to_go():
+def test_verdict_good_to_go_member_wire_value_is_good_to_go():
     """Nicky's PR #155 review, treated as canonical and superseding PRD
     3/4/9's then-current text: the wire/stored value for this member is
-    `good_to_go`. The Python member name itself stays `usable` (issue
-    #158 tracks that separate, production-code rename)."""
-    assert Verdict.usable.value == "good_to_go", (
-        "Verdict.usable's wire value must be 'good_to_go' per Nicky's canonical "
-        f"ruling on PR #155, got {Verdict.usable.value!r}"
+    `good_to_go`. Issue #158 renamed the Python member itself from `usable`
+    to `good_to_go` to match, so member name and wire value now agree."""
+    assert Verdict.good_to_go.value == "good_to_go", (
+        "Verdict.good_to_go's wire value must be 'good_to_go' per Nicky's canonical "
+        f"ruling on PR #155, got {Verdict.good_to_go.value!r}"
     )
-    assert Verdict("good_to_go") is Verdict.usable
+    assert Verdict("good_to_go") is Verdict.good_to_go
+    assert not hasattr(Verdict, "usable"), (
+        "issue #158 renamed the member from `usable` to `good_to_go`; a `usable` "
+        "attribute reappearing would mean the rename regressed"
+    )
 
 
 def test_verdict_json_serialization_emits_good_to_go():
-    """Any consumer that round-trips `Verdict.usable` through Pydantic's `str,
-    Enum` JSON encoding (the SSE `report` event, `critique_log.verdict`
+    """Any consumer that round-trips `Verdict.good_to_go` through Pydantic's
+    `str, Enum` JSON encoding (the SSE `report` event, `critique_log.verdict`
     writes, the persisted report HTML) must see the literal string
     `good_to_go` on the wire, per Nicky's PR #155 ruling."""
-    payload = json.loads(json.dumps({"verdict": Verdict.usable.value}))
+    payload = json.loads(json.dumps({"verdict": Verdict.good_to_go.value}))
     assert payload["verdict"] == "good_to_go"
 
 

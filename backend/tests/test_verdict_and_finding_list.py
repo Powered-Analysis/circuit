@@ -85,15 +85,15 @@ def _result(category: ReviewerCategory, findings: list[Finding]) -> ReviewerResu
 @pytest.mark.parametrize(
     "findings,expected",
     [
-        ([], Verdict.usable),
-        ([_finding(severity=Severity.standard, not_fixable=False)], Verdict.usable),
-        ([_finding(severity=Severity.standard, not_fixable=True)], Verdict.usable),
+        ([], Verdict.good_to_go),
+        ([_finding(severity=Severity.standard, not_fixable=False)], Verdict.good_to_go),
+        ([_finding(severity=Severity.standard, not_fixable=True)], Verdict.good_to_go),
         (
             [
                 _finding(severity=Severity.standard, not_fixable=False),
                 _finding(severity=Severity.standard, not_fixable=True),
             ],
-            Verdict.usable,
+            Verdict.good_to_go,
         ),
         ([_finding(severity=Severity.critical, not_fixable=False)], Verdict.needs_revision),
         (
@@ -127,15 +127,15 @@ def test_derive_verdict_matches_prd3_truth_table(findings, expected):
     assert derive_verdict(findings) == expected
 
 
-def test_standard_only_report_is_usable_not_needs_revision():
+def test_standard_only_report_is_good_to_go_not_needs_revision():
     """Issue #56's exact acceptance criterion — the bug PR #90 fixed: a report
-    with findings, none of them Critical, must derive `usable`, not
+    with findings, none of them Critical, must derive `good_to_go`, not
     `needs_revision`."""
     findings = [
         _finding(severity=Severity.standard, not_fixable=False),
         _finding(severity=Severity.standard, not_fixable=False),
     ]
-    assert derive_verdict(findings) == Verdict.usable
+    assert derive_verdict(findings) == Verdict.good_to_go
 
 
 def test_fixable_critical_is_needs_revision_not_walk_away():

@@ -62,7 +62,7 @@ def _report(request_id) -> AssembledReport:
     return AssembledReport(
         request_id=request_id,
         session_id="sess-1",
-        verdict=Verdict.usable,
+        verdict=Verdict.good_to_go,
         finding_count=0,
         highest_severity=None,
         findings=[],
