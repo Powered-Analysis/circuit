@@ -377,9 +377,12 @@ async def dispatch(
     await write_context_log(pool, context_result, inp.request_id)
 
     if context_result.status != ContextStatus.success:
-        notifier.context_failed(inp.request_id, context_result)  # PRD 11 — submission-fatal: context reviewer failed to run
-        # Execution failure (timeout/api_error/schema_error), not a content rejection — the
-        # `error` event is the SSE contract's distinct non-rejection failure channel.
+        if context_result.status != ContextStatus.extraction_error:
+            # A corrupt/unreadable attachment is user-supplied bad input, not a system
+            # failure to alert on (PRD 11) — skip the operator page for extraction_error.
+            notifier.context_failed(inp.request_id, context_result)  # PRD 11 — submission-fatal: context reviewer failed to run
+        # Execution failure (timeout/api_error/schema_error/extraction_error), not a content
+        # rejection — the `error` event is the SSE contract's distinct non-rejection failure channel.
         yield _sse("error", {
             "code": "context_review_failed",
             "message": "Circuit couldn't complete the review of your submission. Please try again in a moment.",

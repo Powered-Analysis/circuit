@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 from datetime import datetime, timezone
 
 import anthropic
+import docx
+from striprtf.striprtf import rtf_to_text
 
 from app.config import settings
 from app.llm_client import build_anthropic_client
@@ -18,6 +21,11 @@ from app.models.output import (
     ReviewNotice,
 )
 from app.reviewers._prompt_version import hash_prompt
+
+
+class AttachmentExtractionError(Exception):
+    """Raised when an accepted attachment's bytes can't be parsed into text (PRD 2 Honest gating)."""
+
 
 _SYSTEM_PROMPT = """\
 Circuit is a tool that reviews AI-generated data analyses and flags likely statistical mistakes for a
@@ -189,8 +197,35 @@ _OUTPUT_SCHEMA: dict = {
 }
 
 
-def _build_content_blocks(inp: RawSubmissionInput) -> list[dict]:
+def _extract_docx_text(content: bytes, filename: str) -> str:
+    try:
+        document = docx.Document(io.BytesIO(content))
+        paragraphs = [p.text for p in document.paragraphs]
+        tables = [
+            "\n".join("\t".join(cell.text for cell in row.cells) for row in table.rows)
+            for table in document.tables
+        ]
+        return "\n".join(paragraphs + tables).strip()
+    except Exception as exc:
+        raise AttachmentExtractionError(f"Could not read '{filename}': {exc}") from exc
+
+
+def _extract_rtf_text(content: bytes, filename: str) -> str:
+    try:
+        return rtf_to_text(content.decode("utf-8", errors="replace")).strip()
+    except Exception as exc:
+        raise AttachmentExtractionError(f"Could not read '{filename}': {exc}") from exc
+
+
+def _content_blocks_and_errors(inp: RawSubmissionInput) -> tuple[list[dict], list[str]]:
+    """Build the context reviewer's user-message blocks and collect any
+    attachment-extraction failures. Never raises: an attachment whose bytes
+    can't be parsed still yields a placeholder block, so an accepted format
+    never collapses to the empty-submission sentinel (PRD 2 Honest gating),
+    and its failure is recorded so review() can surface an honest error
+    instead of gating the submission on unreadable content."""
     blocks: list[dict] = []
+    errors: list[str] = []
 
     if inp.pasted_text:
         blocks.append({"type": "text", "text": f"--- Pasted Analysis Text ---\n{inp.pasted_text}"})
@@ -214,6 +249,26 @@ def _build_content_blocks(inp: RawSubmissionInput) -> list[dict]:
                     "data": base64.standard_b64encode(att.content_bytes).decode("ascii"),
                 },
             })
+        elif att.mime_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+            try:
+                text = _extract_docx_text(att.content_bytes, att.filename)
+                blocks.append({"type": "text", "text": f"--- Attachment: {att.filename} ---\n{text}"})
+            except AttachmentExtractionError as exc:
+                errors.append(str(exc))
+                blocks.append({
+                    "type": "text",
+                    "text": f"--- Attachment: {att.filename} ---\n[Circuit could not read this file.]",
+                })
+        elif att.mime_type == "text/rtf":
+            try:
+                text = _extract_rtf_text(att.content_bytes, att.filename)
+                blocks.append({"type": "text", "text": f"--- Attachment: {att.filename} ---\n{text}"})
+            except AttachmentExtractionError as exc:
+                errors.append(str(exc))
+                blocks.append({
+                    "type": "text",
+                    "text": f"--- Attachment: {att.filename} ---\n[Circuit could not read this file.]",
+                })
         elif att.mime_type.startswith("text/"):
             text = att.content_bytes.decode("utf-8", errors="replace")
             blocks.append({"type": "text", "text": f"--- Attachment: {att.filename} ---\n{text}"})
@@ -221,7 +276,11 @@ def _build_content_blocks(inp: RawSubmissionInput) -> list[dict]:
     if not blocks:
         blocks.append({"type": "text", "text": "(empty submission)"})
 
-    return blocks
+    return blocks, errors
+
+
+def _build_content_blocks(inp: RawSubmissionInput) -> list[dict]:
+    return _content_blocks_and_errors(inp)[0]
 
 
 def _parse_extracted_context(raw: str | None) -> ExtractedContext | None:
@@ -265,6 +324,21 @@ class ContextReviewer:
         started = datetime.now(timezone.utc)
         backend = settings.reviewer_model
 
+        content_blocks, extraction_errors = _content_blocks_and_errors(inp)
+        if extraction_errors:
+            completed = datetime.now(timezone.utc)
+            return ContextReviewerResult(
+                context_approved=False,
+                status=ContextStatus.extraction_error,
+                reasoning_summary="Attachment text extraction failed; the submission could not be read.",
+                error_detail="; ".join(extraction_errors),
+                started_at=started,
+                completed_at=completed,
+                latency_ms=int((completed - started).total_seconds() * 1000),
+                reviewer_backend=backend,
+                prompt_hash=_PROMPT_HASH,
+            )
+
         try:
             response = await self._client.messages.create(
                 model=settings.reviewer_model,
@@ -279,7 +353,7 @@ class ContextReviewer:
                     "effort": "high",
                 },
                 system=_SYSTEM_PROMPT,
-                messages=[{"role": "user", "content": _build_content_blocks(inp)}],
+                messages=[{"role": "user", "content": content_blocks}],
             )
         except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
             completed = datetime.now(timezone.utc)

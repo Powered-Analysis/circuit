@@ -88,6 +88,7 @@ class ContextStatus(str, Enum):
     timeout = "timeout"
     schema_error = "schema_error"
     api_error = "api_error"
+    extraction_error = "extraction_error"
 
 
 class ContextReviewerResult(BaseModel):
