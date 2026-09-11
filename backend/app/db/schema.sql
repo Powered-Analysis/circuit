@@ -12,7 +12,7 @@ DO $$ BEGIN CREATE TYPE context_rejection_type AS ENUM (
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN CREATE TYPE context_status AS ENUM (
-    'success', 'timeout', 'schema_error', 'api_error'
+    'success', 'timeout', 'schema_error', 'api_error', 'extraction_error'
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN CREATE TYPE critique_status AS ENUM (
@@ -306,3 +306,6 @@ END $$;
 
 -- review_notices: non-blocking accept-path transparency signals (PRD 4a / PRD 9 context_log).
 ALTER TABLE context_log ADD COLUMN IF NOT EXISTS review_notices TEXT[];
+
+-- context_status: add 'extraction_error' for existing DBs (PRD 4a / issue #76 — docx/rtf ingestion).
+ALTER TYPE context_status ADD VALUE IF NOT EXISTS 'extraction_error';
