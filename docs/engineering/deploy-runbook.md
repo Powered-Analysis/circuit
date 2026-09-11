@@ -18,6 +18,20 @@ it up). If `circuit-staging` doesn't match the actual org's naming
 convention, adjust the name here and in `fly.toml`'s `app` field together —
 they must match.
 
+```bash
+fly scale count 1 -a circuit-staging
+```
+
+Pin the app to exactly one Machine. The spec mandates a single
+`shared-cpu-1x` Machine with no HA in v1 (`technical_architecture_spec.md` §
+"v1 Machine Specification"), and it's not just a cost choice here: Fly's
+default first-deploy provisioning stands up 2 Machines for HA, and Circuit's
+session store (`app/dispatcher/session_store.py`) is in-memory and
+process-local, so a second Machine can receive a Stream B chat request for a
+submission it never ran. Fly only creates Machines at the first deploy, so
+this sets the target count rather than acting immediately — § 4's verify
+step confirms exactly one came up.
+
 ## 2. Secrets
 
 Set every secret the running app reads before the first deploy — the
@@ -31,6 +45,21 @@ fly secrets set DATABASE_URL='<supabase-postgres-connection-string>' -a circuit-
 | Secret | Where the value comes from |
 |---|---|
 | `DATABASE_URL` | Supabase project → Settings → Database → Connection string (the pooled/session connection string for the staging Supabase project). Required — the app calls `asyncpg.create_pool` on startup and won't boot without it. |
+
+Provision (or upgrade) the schema against that same database, with
+`DATABASE_URL` set in your own shell to the value above:
+
+```bash
+psql "$DATABASE_URL" -f backend/app/db/schema.sql
+```
+
+`get_pool()` only opens the connection pool at startup — it runs no DDL — so
+the app boots clean without this step and the first *write* becomes the
+first failure, surfacing much later as an `UndefinedTableError`. Run this
+same command again on every later deploy that adds columns or tables:
+`schema.sql` is idempotent and additive-only (`ALTER TABLE ... ADD COLUMN IF
+NOT EXISTS`), so re-running it against an already-provisioned database is
+safe and brings it up to date.
 
 ### 2a. Anthropic auth — two modes, pick one
 
@@ -209,9 +238,14 @@ Once the run completes, confirm the app booted:
 
 ```bash
 curl -s https://circuit-staging.fly.dev/health
+fly status -a circuit-staging
 ```
 
-Expect `{"status":"ok"}`. If it doesn't respond, `fly logs -a circuit-staging`
+Expect `{"status":"ok"}` from the health check, and exactly one Machine
+listed as `started` in `fly status` — see § 1's `fly scale count 1`; more
+than one means the session store's single-Machine assumption no longer
+holds — run `fly scale count 1 -a circuit-staging` to drop back to one. If
+it doesn't respond, `fly logs -a circuit-staging`
 is the first place to look — a missing `DATABASE_URL` will show up there as
 a pool-creation failure at startup. In WIF mode, the same logs show whether
 the Fly OIDC refresher started (`Minted initial Fly OIDC identity token…`) or

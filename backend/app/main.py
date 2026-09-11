@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -23,6 +24,16 @@ from app.log_redaction import install_access_log_redaction
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Route app.* records (e.g. fly_oidc's WIF/OIDC status lines) through a
+    # real root handler and lift the app logger to INFO so those lines stop
+    # hitting Python's last-resort handler. Root stays at WARNING, so
+    # third-party libraries (httpx, asyncpg, …) don't start logging at INFO,
+    # and uvicorn's own loggers (propagate=False) aren't double-logged.
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    logging.getLogger("app").setLevel(logging.INFO)
     # Strip access_token query params out of the access log before any request
     # is served (the chat SSE stream carries the session token there — see
     # app/log_redaction.py).
