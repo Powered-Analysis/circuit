@@ -37,6 +37,14 @@ enum sync (Python vs. schema.sql) is already covered by
 display strings against the spec/issue text itself, which a
 self-consistent-but-wrong rename (e.g. both sides renamed to
 "data_generating_process") would not catch.
+
+REVISION (PR #181, Nicky's review): this file originally also asserted each
+renamed reviewer's exact 'You are the X Reviewer.' self-identification
+string in its system prompt — a prompt-wording-match test of the kind
+PR #176 already decided this suite should not carry (mechanistic,
+brittle to harmless rewording, and not distinct from the file/registry-key
+checks above that already prove the rename actually took effect). Removed
+per that standing policy, along with its now-empty parametrization.
 """
 from __future__ import annotations
 
@@ -110,23 +118,3 @@ def test_build_reviewer_registry_uses_renamed_categories_as_keys():
     assert ReviewerCategory.dgp in _REGISTRY
     assert ReviewerCategory.causality in _REGISTRY
     assert ReviewerCategory.size_and_variance in _REGISTRY
-
-
-@pytest.mark.parametrize(
-    "category,ratified_self_name",
-    [
-        (ReviewerCategory.dgp, "DGP"),
-        (ReviewerCategory.causality, "Causality"),
-        (ReviewerCategory.size_and_variance, "Size and Variance"),
-    ],
-    ids=["dgp", "causality", "size_and_variance"],
-)
-def test_renamed_reviewers_self_identify_with_the_ratified_short_name(category, ratified_self_name):
-    """Issue #87 ratifies the three product names exactly as 'DGP' /
-    'Causality' / 'Size and Variance' (the short roster form; the
-    parenthetical 'DGP (Data Generating Process)' expansion is display-only,
-    per PRD 3). Each renamed reviewer's own 'You are the X Reviewer.'
-    self-identification must use that exact short name, not a variant
-    casing or the old pre-rename name."""
-    prompt = _REGISTRY[category].system_prompt
-    assert f"You are the {ratified_self_name} Reviewer." in prompt
