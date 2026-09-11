@@ -29,6 +29,19 @@ export const CHAT_STARTERS: ChatStarter[] = [
 export const CHAT_SESSION_EXPIRED_MESSAGE =
   "This chat session has ended and can't be resumed. Your report is still saved and visible above — start a new review if you'd like to keep asking questions."
 
+// PRD 4b: canonical per-finding prompt template, owned by § Chat Starters.
+export function buildFindingChatPrompt({
+  category,
+  severity,
+  explanation,
+}: {
+  category: string
+  severity: string
+  explanation: string
+}): string {
+  return `The user would like to know more about this finding: ${category} (${severity}) — ${explanation}. Your response should include remediation steps.`
+}
+
 export const COPY_LABEL = 'Copy'
 export const COPIED_LABEL = 'Copied'
 

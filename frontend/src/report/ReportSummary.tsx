@@ -1,4 +1,4 @@
-import { VERDICT_LABELS, verdictSubhead } from './constants'
+import { VERDICT_LABELS, verdictSubhead, verdictSubtext } from './constants'
 import { formatSeverityCountLabel } from './utils'
 import type { Finding, Verdict } from './types'
 
@@ -30,6 +30,7 @@ const VERDICT_STYLES: Record<Verdict, { container: string; heading: string }> = 
 export function ReportSummary({ verdict, findingCount, findings, disclaimer }: ReportSummaryProps) {
   const styles = VERDICT_STYLES[verdict]
   const severityLine = formatSeverityCountLabel(findings)
+  const subtext = verdictSubtext(verdict, findings)
 
   return (
     <section aria-labelledby="report-verdict-heading" className={styles.container}>
@@ -38,6 +39,7 @@ export function ReportSummary({ verdict, findingCount, findings, disclaimer }: R
         {VERDICT_LABELS[verdict]}
       </h1>
       <p className="mt-2 text-sm text-slate-700">{verdictSubhead(verdict, findingCount)}</p>
+      {subtext && <p className="mt-1 text-sm text-slate-600">{subtext}</p>}
       {severityLine && <p className="mt-1 text-xs font-medium text-slate-500">{severityLine}</p>}
       <p className="mt-4 rounded-md border border-slate-200 bg-white/70 px-3 py-2 text-xs italic text-slate-600">
         {disclaimer}

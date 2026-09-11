@@ -1,3 +1,4 @@
+import { buildFindingChatPrompt } from '../chat/constants'
 import { CATEGORY_LABELS, SEVERITY_LABELS } from './constants'
 import { useFindingVote } from './useFindingVote'
 import type { Finding } from './types'
@@ -7,6 +8,8 @@ interface FindingCardProps {
   requestId: string
   /** Position within this finding's own category list — the `/api/feedback` `finding_index` (see `utils.ts::withCategoryIndex`). */
   categoryIndex: number
+  onChatAboutFinding: (prompt: string) => void
+  chatDisabled: boolean
 }
 
 function CriticalIcon() {
@@ -93,7 +96,13 @@ function VoteButton({ direction, active, disabled, onClick }: VoteButtonProps) {
   )
 }
 
-export function FindingCard({ finding, requestId, categoryIndex }: FindingCardProps) {
+export function FindingCard({
+  finding,
+  requestId,
+  categoryIndex,
+  onChatAboutFinding,
+  chatDisabled,
+}: FindingCardProps) {
   const { vote, pending, error, castVote } = useFindingVote({
     requestId,
     category: finding.error_category,
@@ -101,6 +110,16 @@ export function FindingCard({ finding, requestId, categoryIndex }: FindingCardPr
   })
 
   const isCritical = finding.severity === 'critical'
+  const categoryLabel = CATEGORY_LABELS[finding.error_category]
+
+  function handleChatAboutFinding() {
+    const prompt = buildFindingChatPrompt({
+      category: categoryLabel,
+      severity: SEVERITY_LABELS[finding.severity],
+      explanation: finding.explanation,
+    })
+    onChatAboutFinding(prompt)
+  }
 
   return (
     <article
@@ -110,7 +129,7 @@ export function FindingCard({ finding, requestId, categoryIndex }: FindingCardPr
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
-          {CATEGORY_LABELS[finding.error_category]}
+          {categoryLabel}
         </span>
         <span
           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
@@ -142,6 +161,18 @@ export function FindingCard({ finding, requestId, categoryIndex }: FindingCardPr
         <span className="font-medium text-slate-500">Next step: </span>
         {finding.next_step}
       </p>
+
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={handleChatAboutFinding}
+          disabled={chatDisabled}
+          aria-label={`Chat about this ${categoryLabel} finding`}
+          className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Chat about this finding
+        </button>
+      </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
         <span className="text-xs text-slate-500">Was this finding helpful for improving your analysis?</span>
