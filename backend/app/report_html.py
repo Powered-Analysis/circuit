@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 
-from app.models.output import AssembledReport, Finding, Severity, UnavailableCategory
+from app.models.output import AssembledReport, Finding, ReviewNotice, Severity, UnavailableCategory
 
 _STYLE = """
 body { font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; line-height: 1.5; }
@@ -21,9 +21,20 @@ h2 { font-size: 1.15rem; border-bottom: 1px solid #ddd; padding-bottom: 0.25rem;
 .finding.standard { border-left: 4px solid #8a6d00; }
 .finding .label { font-weight: 600; }
 .cat-badge { display: inline-block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #555; background: #f0f0f0; border-radius: 3px; padding: 1px 6px; margin-bottom: 4px; }
+.review-notice { border: 1px solid #b6d4e3; background: #eaf3fa; color: #1a4b6b; border-radius: 6px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
 .disclaimer { font-style: italic; color: #555; margin-top: 1rem; }
 .empty { color: #777; }
 """
+
+# Canonical copy (PRD 4a Step 2a) — the model emits only the enum value; this is
+# the sole place user-facing text is authored, mirroring the rejection_type pattern.
+_REVIEW_NOTICE_COPY: dict[ReviewNotice, str] = {
+    ReviewNotice.english_portion_only: (
+        "Only the English portion of this submission was reviewed. Circuit reviews analyses in "
+        "English only, so content in other languages was set aside and isn't reflected in these "
+        "findings."
+    ),
+}
 
 
 def _finding_html(f: Finding) -> str:
@@ -54,6 +65,13 @@ def _unavailable_item_html(u: UnavailableCategory) -> str:
     label = _category_label(u.category.value)
     reason = html.escape(u.reason)
     return f"<li>{label} — {reason}</li>"
+
+
+def _review_notices_html(review_notices: list[ReviewNotice]) -> str:
+    if not review_notices:
+        return ""
+    copy = "\n".join(f'<div class="review-notice">{html.escape(_REVIEW_NOTICE_COPY[n])}</div>' for n in review_notices)
+    return copy
 
 
 def render_report_html(report: AssembledReport) -> str:
@@ -93,6 +111,7 @@ def render_report_html(report: AssembledReport) -> str:
         unavailable_html = f"<h2>Unavailable categories</h2>\n<ul>{items}</ul>"
 
     request_id = html.escape(str(report.request_id))
+    review_notices_html = _review_notices_html(report.review_notices)
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -102,6 +121,7 @@ def render_report_html(report: AssembledReport) -> str:
 <style>{_STYLE}</style>
 </head>
 <body>
+{review_notices_html}
 <h1>Circuit review report</h1>
 <div class="meta">
 <div><strong>Verdict:</strong> {verdict}</div>

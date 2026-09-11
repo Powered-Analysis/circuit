@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS context_log (
     analysis_domain   TEXT,
     analysis_type     TEXT,
     extracted_context JSONB,
+    review_notices    TEXT[],
     reasoning_summary TEXT,
     status            context_status NOT NULL,
     error_detail      TEXT,
@@ -302,3 +303,6 @@ DO $$ BEGIN
         ALTER TYPE reviewer_category RENAME VALUE 'small_sample_high_variance' TO 'size_and_variance';
     END IF;
 END $$;
+
+-- review_notices: non-blocking accept-path transparency signals (PRD 4a / PRD 9 context_log).
+ALTER TABLE context_log ADD COLUMN IF NOT EXISTS review_notices TEXT[];

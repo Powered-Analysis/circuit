@@ -79,6 +79,10 @@ class ContextRejectionType(str, Enum):
     other = "other"
 
 
+class ReviewNotice(str, Enum):
+    english_portion_only = "english_portion_only"
+
+
 class ContextStatus(str, Enum):
     success = "success"
     timeout = "timeout"
@@ -94,6 +98,7 @@ class ContextReviewerResult(BaseModel):
     analysis_type: str | None = None
     extracted_text: str | None = None  # one-time attachment transcription; distinct from pasted_text, not a copy of it
     extracted_context: ExtractedContext | None = None
+    review_notices: list[ReviewNotice] | None = None  # null on reject; [] on a clean accept
     reasoning_summary: str  # required, non-empty
     status: ContextStatus
     error_detail: str | None = None
@@ -168,5 +173,6 @@ class AssembledReport(BaseModel):
     findings_by_category: dict[str, list[Finding]]
     inconclusive_categories: list[ReviewerCategory] = []
     unavailable_categories: list[UnavailableCategory]
+    review_notices: list[ReviewNotice] = []
     permalink: str
     disclaimer: str = RAW_DATA_DISCLAIMER
