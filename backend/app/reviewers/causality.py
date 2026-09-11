@@ -105,6 +105,6 @@ For all other causal defects—including unmeasured confounding in observational
 """ + _COMMON_STYLE_FOOTER
 
 
-class CorrelationCausationReviewer(BaseCritiqueReviewer):
+class CausalityReviewer(BaseCritiqueReviewer):
     category = ReviewerCategory.causality
     system_prompt = _SYSTEM_PROMPT

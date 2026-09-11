@@ -70,6 +70,6 @@ In addition, the reviewer **must** issue a "Not Fixable" verdict when there is *
 """ + _COMMON_STYLE_FOOTER
 
 
-class SelectionBiasReviewer(BaseCritiqueReviewer):
+class DGPReviewer(BaseCritiqueReviewer):
     category = ReviewerCategory.dgp
     system_prompt = _SYSTEM_PROMPT

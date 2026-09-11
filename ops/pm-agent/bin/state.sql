@@ -71,9 +71,9 @@ CREATE TABLE IF NOT EXISTS prompt_reviews (
 INSERT OR IGNORE INTO prompt_reviews (file_path) VALUES
   ('backend/app/reviewers/context_reviewer.py'),
   ('backend/app/reviewers/measurement.py'),
-  ('backend/app/reviewers/selection_bias.py'),
-  ('backend/app/reviewers/correlation_causation.py'),
-  ('backend/app/reviewers/small_sample.py'),
+  ('backend/app/reviewers/dgp.py'),
+  ('backend/app/reviewers/causality.py'),
+  ('backend/app/reviewers/size_and_variance.py'),
   ('backend/app/reviewers/missing_data.py'),
   ('backend/app/reviewers/outliers.py'),
   ('backend/app/reviewers/data_visualization.py'),

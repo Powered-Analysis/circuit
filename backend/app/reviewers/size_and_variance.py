@@ -98,6 +98,6 @@ Because sample size and variance are quantifiable properties of any empirical da
 """ + _LIMITATION_AWARE_FOOTER + _COMMON_STYLE_FOOTER
 
 
-class SmallSampleReviewer(BaseCritiqueReviewer):
+class SizeAndVarianceReviewer(BaseCritiqueReviewer):
     category = ReviewerCategory.size_and_variance
     system_prompt = _SYSTEM_PROMPT
