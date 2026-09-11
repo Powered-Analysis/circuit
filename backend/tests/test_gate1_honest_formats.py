@@ -15,9 +15,12 @@ Governing spec, read in this order (never skipping ahead to the code):
     - "Honest gating" — "the accepted lists above are a contract: a file
       Gate 1 accepts must never later fail (or silently vanish) because of
       its format."
-    - "Input Constraints" — "Figures carry an additional, lower byte ceiling
-      sized so the base64-encoded image stays within the reviewer API's
-      ~5 MB image limit."
+    - "Input Constraints" — "Figures carry an additional 4 MB raw-byte
+      ceiling so the base64-encoded payload (~5.34 MB after the 4/3 encoding
+      overhead) stays comfortably within the direct Anthropic API's 10 MB
+      per-image limit ... The 10 MB limit applies to the base64-encoded size
+      on the direct API; the ~5 MB figure sometimes cited is the Amazon
+      Bedrock / Google Vertex limit, which Circuit does not use."
 
   Issue #75 ("C35a: Honest Gate 1 — narrow accepted formats to the ratified
   lists + figure byte ceiling"), §Scope and §Acceptance criteria:
@@ -26,8 +29,14 @@ Governing spec, read in this order (never skipping ahead to the code):
     - Item 2: per-type rejection copy — `.doc` -> "Save as .docx or PDF and
       re-upload"; other documents -> "convert to PDF or .docx"; images ->
       "convert to PNG or JPEG."
-    - Item 3: "an accepted figure's base64-encoded size must fit the
-      Anthropic API's ~5 MB image limit (raw ceiling ~3.75 MB)."
+    - Item 3 (superseded — see below): originally named "the Anthropic
+      API's ~5 MB image limit (raw ceiling ~3.75 MB)." Issue #172 records
+      that this was the Bedrock/Vertex figure, not the direct API Circuit
+      actually calls; Nicky's ruling on PR #160 (#162) corrected PRD 2
+      §Input Constraints to the 10 MB direct-API ceiling quoted above, which
+      the PRD edit landing in the pinned `circuit-prds` submodule now
+      reflects. The falsifying test below asserts the corrected boundary,
+      per #172's explicit ask to the SDET once that PRD edit merged.
     - Acceptance criterion: "Every format Gate 1 accepts survives the
       pipeline end-to-end; every dropped format is rejected at Gate 1 with
       the specific convert-to message." / "`classify_attachment` statuses
@@ -182,22 +191,21 @@ def test_docx_accepted_at_gate1_does_not_silently_vanish_downstream():
 #    ─────────────────────────────────────────────────────────────────────────
 
 def test_max_figure_size_fits_named_anthropic_image_ceiling():
-    """PRD 2 §Input Constraints: figures carry a byte ceiling "sized so the
-    base64-encoded image stays within the reviewer API's ~5 MB image limit."
-    Issue #75 scope item 3 names the same pair explicitly: "an accepted
-    figure's base64-encoded size must fit the Anthropic API's ~5 MB image
-    limit (raw ceiling ~3.75 MB)." 3.75 MiB of raw bytes base64-encodes to
-    exactly 5 MiB -- the two named numbers are the same boundary. A
-    MAX_FIGURE_SIZE_BYTES-sized figure's base64 encoding must therefore fit
-    at or under 5 MiB."""
+    """PRD 2 §Input Constraints (corrected per issue #172/#162): figures carry
+    a 4 MB raw-byte ceiling "so the base64-encoded payload (~5.34 MB after the
+    4/3 encoding overhead) stays comfortably within the direct Anthropic
+    API's 10 MB per-image limit." The ~5 MB figure once cited here was the
+    Amazon Bedrock / Google Vertex limit, which Circuit does not use since it
+    calls the direct API. A MAX_FIGURE_SIZE_BYTES-sized figure's base64
+    encoding must therefore fit at or under the real 10 MiB ceiling."""
     encoded_bytes = math.ceil(MAX_FIGURE_SIZE_BYTES / 3) * 4
-    five_mib = 5 * 1024 * 1024
-    assert encoded_bytes <= five_mib, (
+    ten_mib = 10 * 1024 * 1024
+    assert encoded_bytes <= ten_mib, (
         f"MAX_FIGURE_SIZE_BYTES={MAX_FIGURE_SIZE_BYTES:,} raw bytes base64-encodes "
-        f"to {encoded_bytes:,} bytes, {encoded_bytes - five_mib:,} bytes over the "
-        f"~5 MB Anthropic image limit named in PRD 2 Input Constraints and issue "
-        f"#75 scope item 3 (which names a ~3.75 MB raw ceiling -- "
-        f"{math.floor(3.75 * 1024 * 1024):,} bytes -- for exactly this reason)"
+        f"to {encoded_bytes:,} bytes, {encoded_bytes - ten_mib:,} bytes over the "
+        f"10 MB direct Anthropic API per-image limit named in PRD 2 Input "
+        f"Constraints (corrected per issue #172 from the Bedrock/Vertex-only "
+        f"~5 MB figure originally cited)"
     )
 
 
