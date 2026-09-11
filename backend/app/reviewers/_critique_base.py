@@ -65,10 +65,10 @@ and it poses questions rather than answering them.
 Circuit runs seven reviewers in parallel, each owning one class of inferential error:
 
 - **Measurement** — Are key concepts operationalized with metrics that actually measure them?
-- **Selection Bias** — Does the data-generating process depart from a representative sample, and is any \
+- **DGP** — Does the data-generating process depart from a representative sample, and is any \
 resulting bias addressed?
-- **Correlation vs. Causation** — Does the analysis make causal claims its evidence cannot support?
-- **Small Sample Size / High Variance** — Is the sample adequate for the variance, and is uncertainty \
+- **Causality** — Does the analysis make causal claims its evidence cannot support?
+- **Size and Variance** — Is the sample adequate for the variance, and is uncertainty \
 accounted for?
 - **Missing Data** — Is missing data (MCAR/MAR/MNAR) handled with appropriate, disclosed methods?
 - **Outliers** — Are outlying values considered, and are keep/drop decisions justified?

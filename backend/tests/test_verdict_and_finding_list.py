@@ -200,8 +200,8 @@ def test_findings_by_category_keeps_canonical_order_including_no_findings_catego
             ReviewerCategory.outliers, [_finding(ReviewerCategory.outliers)]
         ),
         ReviewerCategory.measurement: _result(ReviewerCategory.measurement, []),
-        ReviewerCategory.selection_bias: _result(
-            ReviewerCategory.selection_bias, [_finding(ReviewerCategory.selection_bias)]
+        ReviewerCategory.dgp: _result(
+            ReviewerCategory.dgp, [_finding(ReviewerCategory.dgp)]
         ),
     }
 
@@ -209,7 +209,7 @@ def test_findings_by_category_keeps_canonical_order_including_no_findings_catego
 
     assert list(report.findings_by_category.keys()) == [
         ReviewerCategory.measurement.value,
-        ReviewerCategory.selection_bias.value,
+        ReviewerCategory.dgp.value,
         ReviewerCategory.outliers.value,
     ]
     assert report.findings_by_category[ReviewerCategory.measurement.value] == []
@@ -255,13 +255,13 @@ def test_report_findings_sorted_by_severity_then_not_fixable_then_category():
             ReviewerCategory.measurement,
             [_finding(ReviewerCategory.measurement, Severity.critical, True)],
         ),
-        ReviewerCategory.selection_bias: _result(
-            ReviewerCategory.selection_bias,
-            [_finding(ReviewerCategory.selection_bias, Severity.standard, True)],
+        ReviewerCategory.dgp: _result(
+            ReviewerCategory.dgp,
+            [_finding(ReviewerCategory.dgp, Severity.standard, True)],
         ),
-        ReviewerCategory.correlation_causation: _result(
-            ReviewerCategory.correlation_causation,
-            [_finding(ReviewerCategory.correlation_causation, Severity.standard, False)],
+        ReviewerCategory.causality: _result(
+            ReviewerCategory.causality,
+            [_finding(ReviewerCategory.causality, Severity.standard, False)],
         ),
     }
 
@@ -270,8 +270,8 @@ def test_report_findings_sorted_by_severity_then_not_fixable_then_category():
     assert [f.error_category for f in report.findings] == [
         ReviewerCategory.measurement,  # critical, not fixable
         ReviewerCategory.outliers,  # critical, fixable
-        ReviewerCategory.selection_bias,  # standard, not fixable
-        ReviewerCategory.correlation_causation,  # standard, fixable
+        ReviewerCategory.dgp,  # standard, not fixable
+        ReviewerCategory.causality,  # standard, fixable
     ]
 
 

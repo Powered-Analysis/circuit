@@ -100,14 +100,14 @@ def test_inconclusive_status_lands_in_inconclusive_not_unavailable():
     never be reported as unavailable (which prompts a resubmit affordance the
     inconclusive state explicitly must not show)."""
     reviewer_results = {
-        ReviewerCategory.selection_bias: _result(ReviewerCategory.selection_bias, ReviewerStatus.inconclusive),
+        ReviewerCategory.dgp: _result(ReviewerCategory.dgp, ReviewerStatus.inconclusive),
     }
 
     report = assemble_report(uuid4(), "session-1", reviewer_results)
 
-    assert report.inconclusive_categories == [ReviewerCategory.selection_bias]
+    assert report.inconclusive_categories == [ReviewerCategory.dgp]
     assert report.unavailable_categories == []
-    assert ReviewerCategory.selection_bias.value not in report.findings_by_category
+    assert ReviewerCategory.dgp.value not in report.findings_by_category
 
 
 def test_no_category_is_silently_omitted_across_all_three_outcomes():
@@ -116,7 +116,7 @@ def test_no_category_is_silently_omitted_across_all_three_outcomes():
     category surfaces in exactly one place, with none dropped."""
     reviewer_results = {
         ReviewerCategory.measurement: _result(ReviewerCategory.measurement, ReviewerStatus.no_findings),
-        ReviewerCategory.selection_bias: _result(ReviewerCategory.selection_bias, ReviewerStatus.inconclusive),
+        ReviewerCategory.dgp: _result(ReviewerCategory.dgp, ReviewerStatus.inconclusive),
         ReviewerCategory.outliers: _result(ReviewerCategory.outliers, ReviewerStatus.timeout),
         ReviewerCategory.missing_data: _result(
             ReviewerCategory.missing_data, ReviewerStatus.success, [_finding(ReviewerCategory.missing_data)]
@@ -134,7 +134,7 @@ def test_no_category_is_silently_omitted_across_all_three_outcomes():
     assert len(report.findings_by_category[ReviewerCategory.missing_data.value]) == 1
 
     # Insufficient information.
-    assert report.inconclusive_categories == [ReviewerCategory.selection_bias]
+    assert report.inconclusive_categories == [ReviewerCategory.dgp]
 
     # Technical failure.
     assert len(report.unavailable_categories) == 1
@@ -149,7 +149,7 @@ def test_no_category_is_silently_omitted_across_all_three_outcomes():
     )
     assert surfaced == {
         ReviewerCategory.measurement.value,
-        ReviewerCategory.selection_bias.value,
+        ReviewerCategory.dgp.value,
         ReviewerCategory.outliers.value,
         ReviewerCategory.missing_data.value,
     }

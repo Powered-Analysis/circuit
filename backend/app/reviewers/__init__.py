@@ -12,9 +12,9 @@ from app.reviewers.data_visualization import DataVisualizationReviewer
 def build_reviewer_registry():
     return {
         ReviewerCategory.measurement: MeasurementReviewer(),
-        ReviewerCategory.selection_bias: SelectionBiasReviewer(),
-        ReviewerCategory.correlation_causation: CorrelationCausationReviewer(),
-        ReviewerCategory.small_sample_high_variance: SmallSampleReviewer(),
+        ReviewerCategory.dgp: SelectionBiasReviewer(),
+        ReviewerCategory.causality: CorrelationCausationReviewer(),
+        ReviewerCategory.size_and_variance: SmallSampleReviewer(),
         ReviewerCategory.missing_data: MissingDataReviewer(),
         ReviewerCategory.outliers: OutliersReviewer(),
         ReviewerCategory.data_visualization: DataVisualizationReviewer(),

@@ -10,9 +10,9 @@ from pydantic import BaseModel, field_validator
 
 class ReviewerCategory(str, Enum):
     measurement = "measurement"
-    selection_bias = "selection_bias"
-    correlation_causation = "correlation_causation"
-    small_sample_high_variance = "small_sample_high_variance"
+    dgp = "dgp"
+    causality = "causality"
+    size_and_variance = "size_and_variance"
     missing_data = "missing_data"
     outliers = "outliers"
     data_visualization = "data_visualization"
