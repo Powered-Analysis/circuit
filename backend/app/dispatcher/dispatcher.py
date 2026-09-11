@@ -472,7 +472,9 @@ async def dispatch(
     for cat, r in failed.items():
         notifier.reviewer_failed(inp.request_id, cat, r)  # PRD 11 — single-reviewer failure, normal-priority (report still shipped for the rest)
 
-    report = assemble_report(inp.request_id, session_id, reviewer_results)
+    report = assemble_report(
+        inp.request_id, session_id, reviewer_results, review_notices=context_result.review_notices
+    )
     latency_ms_total = int((time.monotonic() - wall_start) * 1000)
 
     await finalize_critique_log(pool, report, latency_ms_token or 0, latency_ms_total)
@@ -504,6 +506,7 @@ async def dispatch(
         "highest_severity": report.highest_severity.value if report.highest_severity else None,
         "unavailable_categories": [u.model_dump() for u in report.unavailable_categories],
         "inconclusive_categories": [c.value for c in report.inconclusive_categories],
+        "review_notices": [n.value for n in report.review_notices],
         "report": {
             "findings": [f.model_dump() for f in report.findings],
             "findings_by_category": {

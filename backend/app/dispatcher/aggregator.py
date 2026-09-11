@@ -10,6 +10,7 @@ from app.models.output import (
     ReviewerCategory,
     ReviewerResult,
     ReviewerStatus,
+    ReviewNotice,
     Severity,
     UnavailableCategory,
     Verdict,
@@ -59,6 +60,7 @@ def assemble_report(
     request_id: UUID,
     session_id: str,
     reviewer_results: dict[ReviewerCategory, ReviewerResult],
+    review_notices: list[ReviewNotice] | None = None,
 ) -> AssembledReport:
     all_findings: list[Finding] = []
     findings_by_category: dict[str, list[Finding]] = {}
@@ -111,5 +113,6 @@ def assemble_report(
         findings_by_category=findings_by_category,
         inconclusive_categories=inconclusive,
         unavailable_categories=unavailable,
+        review_notices=review_notices or [],
         permalink=f"/r/{request_id}",
     )

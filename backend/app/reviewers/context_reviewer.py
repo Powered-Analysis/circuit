@@ -15,6 +15,7 @@ from app.models.output import (
     ContextReviewerResult,
     ContextStatus,
     ExtractedContext,
+    ReviewNotice,
 )
 from app.reviewers._prompt_version import hash_prompt
 
@@ -143,6 +144,13 @@ human auditor learns *why* you rejected, so it matters most for `other`.)
   several attachments are present, concatenate them with a short header per file. Leave extracted_text
   null/empty when there are no attachments (a text-only submission carries its content in the pasted
   text, which the reviewers already receive separately). Do not copy the pasted text here.
+- review_notices: An array of transparency-signal enum values about *how* you reviewed this
+  submission — never user-facing copy (the interface renders the copy for you, the same way it does
+  for rejection_type). Include "english_portion_only" if, and only if, you applied the MIXED
+  SUBMISSIONS rule to set aside non-English content and accepted on the strength of the remaining
+  English analysis. A submission that is purely in English carries NO notice, and neither does any
+  other accept where nothing was set aside for being non-English — emitting the notice when it does
+  not apply is a defect. Otherwise emit an empty array.
 
 --- reasoning_summary (required on every path, never shown to the user) ---
 - On ACCEPT: substantive and specific — what you checked, what evidence you weighed, and why you
@@ -170,6 +178,10 @@ _OUTPUT_SCHEMA: dict = {
         "analysis_type": {"type": "string"},
         "extracted_context": {"type": "string"},  # JSON string; nested schema avoided (PRD 4a)
         "extracted_text": {"type": "string"},  # one-time attachment transcription, distinct from pasted_text
+        "review_notices": {
+            "type": "array",
+            "items": {"type": "string", "enum": [n.value for n in ReviewNotice]},
+        },  # accept-path only; optional, defaults to empty — never affects the gate decision
         "reasoning_summary": {"type": "string"},
     },
     "required": ["decision", "reasoning_summary"],
@@ -228,6 +240,20 @@ def _parse_extracted_context(raw: str | None) -> ExtractedContext | None:
         )
     except (json.JSONDecodeError, TypeError):
         return ExtractedContext()
+
+
+def _parse_review_notices(raw) -> list[ReviewNotice]:
+    if not raw:
+        return []
+    if not isinstance(raw, list):
+        return []
+    notices: list[ReviewNotice] = []
+    for value in raw:
+        try:
+            notices.append(ReviewNotice(value))
+        except ValueError:
+            continue
+    return notices
 
 
 class ContextReviewer:
@@ -342,6 +368,7 @@ class ContextReviewer:
                 analysis_type=payload.get("analysis_type"),
                 extracted_text=payload.get("extracted_text") or None,
                 extracted_context=_parse_extracted_context(payload.get("extracted_context")),
+                review_notices=_parse_review_notices(payload.get("review_notices")),
                 reasoning_summary=reasoning_summary,
                 status=ContextStatus.success,
                 started_at=started,

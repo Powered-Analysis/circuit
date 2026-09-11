@@ -3,6 +3,7 @@ import { SEVERITY_TIER_HEADINGS } from './constants'
 import { FindingCard } from './FindingCard'
 import { OutcomeStateNotice } from './OutcomeStateNotice'
 import { ReportSummary } from './ReportSummary'
+import { ReviewNotice } from './ReviewNotice'
 import { bySeverityTier, cleanPassCategories, withCategoryIndex } from './utils'
 import { WhatDidCircuitCheck } from './WhatDidCircuitCheck'
 import type { ReportPayload } from './types'
@@ -30,6 +31,8 @@ export function ReportView({ report, onResubmit, onStartNewReview }: ReportViewP
       */}
       <div className="lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:gap-8">
         <div>
+          <ReviewNotice notices={report.review_notices} />
+
           <ReportSummary
             verdict={report.verdict}
             findingCount={report.finding_count}

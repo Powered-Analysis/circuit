@@ -1,4 +1,4 @@
-import type { ReviewerCategory, Severity, Verdict } from './types'
+import type { ReviewerCategory, ReviewNoticeCode, Severity, Verdict } from './types'
 
 // Two of these don't derive from a naive title-case of the enum value
 // (dgp, size_and_variance) — always go through this map rather than
@@ -51,6 +51,12 @@ export function insufficientInformationHeadline(categoryLabel: string): string {
 
 export function technicalFailureHeadline(categoryLabel: string): string {
   return `${categoryLabel} review could not be completed — a technical error occurred`
+}
+
+/** Verbatim canonical copy (PRD 4a Step 2a) — the frontend renders, does not reword. */
+export const REVIEW_NOTICE_COPY: Record<ReviewNoticeCode, string> = {
+  english_portion_only:
+    "Only the English portion of this submission was reviewed. Circuit reviews analyses in English only, so content in other languages was set aside and isn't reflected in these findings.",
 }
 
 export const RESUBMIT_LABEL = 'Resubmit for review'

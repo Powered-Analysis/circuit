@@ -17,6 +17,12 @@ export type Verdict = 'good_to_go' | 'needs_revision' | 'walk_away'
 /** `reviewer_log.status` values that surface as the "technical failure" outcome state (PRD 3). */
 export type UnavailableReason = 'timeout' | 'api_error' | 'schema_error'
 
+/**
+ * Mirrors `backend/app/models/output.py::ReviewNotice`. Named `...Code` (not
+ * `ReviewNotice`) to avoid colliding with the `ReviewNotice` component.
+ */
+export type ReviewNoticeCode = 'english_portion_only'
+
 /** Mirrors `backend/app/models/output.py::Finding`. */
 export interface Finding {
   error_category: ReviewerCategory
@@ -55,6 +61,7 @@ export interface ReportPayload {
   highest_severity: Severity | null
   unavailable_categories: UnavailableCategory[]
   inconclusive_categories: ReviewerCategory[]
+  review_notices: ReviewNoticeCode[]
   report: ReportBody
   permalink: string | null
   disclaimer: string
