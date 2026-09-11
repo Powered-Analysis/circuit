@@ -70,6 +70,16 @@ rotate. Setup is a one-time Console step (yours) plus three `fly secrets`:
      `https://api.anthropic.com` to match this app's default
      `FLY_OIDC_AUDIENCE` (see step 3). If you choose a different audience,
      override `FLY_OIDC_AUDIENCE` in `fly.toml` to the same string.
+   - **Subject (sub) claim** — set this to `<org>:<app>:*`, e.g.
+     `circuit-296:circuit-staging:*`, **not** the exact `sub` string off a
+     single decoded token. Fly's `sub` claim is `org:app:machine_name`, and
+     `machine_name` is different on every deploy (each deploy creates a new
+     Machine with a new name), so a rule pinned to one literal `sub` value
+     stops matching the next time the app redeploys. The Console's Subject
+     field is Anthropic's `subject_prefix` matcher, which natively supports a
+     trailing `*` for a prefix match — see [Federation
+     rules](https://platform.claude.com/docs/en/manage-claude/workload-identity-federation#federation-rules)
+     — so no CEL condition is needed here.
    - Names for the service account and rule; leave the default
      `workspace:developer` scope.
 
