@@ -35,7 +35,7 @@ over outlier-prone data — do not flag every silence on outliers as a matter of
 precision-sensitive failure mode.
 
 ## Out of Scope: Do Not Flag
-- Whether the underlying sample is representative → Selection Bias Reviewer
+- Whether the underlying sample is representative → DGP Reviewer
 - Whether missing records (as opposed to extreme-value records) bias the result → Missing Data Reviewer
 - Whether the metric itself is a valid measure → Measurement Reviewer
 Do not flag these even if you notice them.

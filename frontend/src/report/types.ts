@@ -1,9 +1,9 @@
 /** Mirrors `backend/app/models/output.py::ReviewerCategory`. */
 export type ReviewerCategory =
   | 'measurement'
-  | 'selection_bias'
-  | 'correlation_causation'
-  | 'small_sample_high_variance'
+  | 'dgp'
+  | 'causality'
+  | 'size_and_variance'
   | 'missing_data'
   | 'outliers'
   | 'data_visualization'

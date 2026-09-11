@@ -452,9 +452,9 @@ def test_context_block_distinguishes_no_findings_inconclusive_and_unavailable():
             category=ReviewerCategory.measurement,
             reasoning_summary="Sample size and metric definitions checked out.",
         ),
-        ReviewerCategory.selection_bias: _reviewer_result(
+        ReviewerCategory.dgp: _reviewer_result(
             ReviewerStatus.inconclusive,
-            category=ReviewerCategory.selection_bias,
+            category=ReviewerCategory.dgp,
             reasoning_summary="No sampling methodology was described.",
         ),
         ReviewerCategory.outliers: _reviewer_result(

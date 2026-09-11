@@ -36,7 +36,7 @@ _REGISTRY = build_reviewer_registry()
 _ALL_CATEGORIES = list(ReviewerCategory)
 
 _COMPUTATION_NATIVE = {
-    ReviewerCategory.small_sample_high_variance,
+    ReviewerCategory.size_and_variance,
     ReviewerCategory.missing_data,
     ReviewerCategory.outliers,
     ReviewerCategory.data_visualization,

@@ -39,8 +39,15 @@ def _finding_html(f: Finding) -> str:
 </div>"""
 
 
+_CATEGORY_LABELS = {
+    "dgp": "DGP (Data Generating Process)",
+    "size_and_variance": "Size and Variance",
+}
+
+
 def _category_label(category: str) -> str:
-    return html.escape(category.replace("_", " ").title())
+    label = _CATEGORY_LABELS.get(category, category.replace("_", " ").title())
+    return html.escape(label)
 
 
 def _unavailable_item_html(u: UnavailableCategory) -> str:

@@ -53,7 +53,7 @@ labels that don't match what's plotted.
 
 ## Out of Scope: Do Not Flag
 - Whether the metric shown is a valid measure of the underlying construct → Measurement Reviewer
-- Whether the sample behind the chart is representative → Selection Bias Reviewer
+- Whether the sample behind the chart is representative → DGP Reviewer
 - OCR-ing a data table embedded in the image and disputing the numbers themselves — not this reviewer's job
 Do not flag these even if you notice them.
 

@@ -1,13 +1,13 @@
 import type { ReviewerCategory, Severity, Verdict } from './types'
 
 // Two of these don't derive from a naive title-case of the enum value
-// (correlation_causation, small_sample_high_variance) — always go through
-// this map rather than transforming the enum string.
+// (dgp, size_and_variance) — always go through this map rather than
+// transforming the enum string.
 export const CATEGORY_LABELS: Record<ReviewerCategory, string> = {
   measurement: 'Measurement',
-  selection_bias: 'Selection Bias',
-  correlation_causation: 'Correlation vs. Causation',
-  small_sample_high_variance: 'Small Sample Size / High Variance',
+  dgp: 'DGP (Data Generating Process)',
+  causality: 'Causality',
+  size_and_variance: 'Size and Variance',
   missing_data: 'Missing Data',
   outliers: 'Outliers',
   data_visualization: 'Data Visualization',

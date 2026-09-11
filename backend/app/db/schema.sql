@@ -28,8 +28,8 @@ DO $$ BEGIN CREATE TYPE severity_enum AS ENUM (
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN CREATE TYPE reviewer_category AS ENUM (
-    'measurement', 'selection_bias', 'correlation_causation',
-    'small_sample_high_variance', 'missing_data', 'outliers', 'data_visualization'
+    'measurement', 'dgp', 'causality',
+    'size_and_variance', 'missing_data', 'outliers', 'data_visualization'
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN CREATE TYPE reviewer_status AS ENUM (
@@ -261,5 +261,44 @@ DO $$ BEGIN
         WHERE t.typname = 'verdict_enum' AND e.enumlabel = 'good_to_go'
     ) THEN
         ALTER TYPE verdict_enum RENAME VALUE 'usable' TO 'good_to_go';
+    END IF;
+END $$;
+
+-- reviewer_category: rename three reviewers to their product names (issue #87 —
+-- reviewer product-name rename). Metadata-only: RENAME VALUE preserves existing
+-- critique_log/reviewer_log/user_feedback rows referencing the old labels.
+DO $$ BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'reviewer_category' AND e.enumlabel = 'selection_bias'
+    ) AND NOT EXISTS (
+        SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'reviewer_category' AND e.enumlabel = 'dgp'
+    ) THEN
+        ALTER TYPE reviewer_category RENAME VALUE 'selection_bias' TO 'dgp';
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'reviewer_category' AND e.enumlabel = 'correlation_causation'
+    ) AND NOT EXISTS (
+        SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'reviewer_category' AND e.enumlabel = 'causality'
+    ) THEN
+        ALTER TYPE reviewer_category RENAME VALUE 'correlation_causation' TO 'causality';
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'reviewer_category' AND e.enumlabel = 'small_sample_high_variance'
+    ) AND NOT EXISTS (
+        SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'reviewer_category' AND e.enumlabel = 'size_and_variance'
+    ) THEN
+        ALTER TYPE reviewer_category RENAME VALUE 'small_sample_high_variance' TO 'size_and_variance';
     END IF;
 END $$;

@@ -27,7 +27,7 @@ missingness (surveys, self-reported data, partial customer records) and never me
 all.
 
 4. Survivorship-like missingness — Records are effectively missing because they dropped out of a process \
-before being captured (this can overlap with Selection Bias — it is fine, and expected, for both reviewers \
+before being captured (this can overlap with DGP — it is fine, and expected, for both reviewers \
 to flag the same passage from their own angle).
 
 5. Coverage-period gaps — A time-bounded analysis has a gap in its data coverage window that is \
@@ -37,9 +37,9 @@ unacknowledged and could affect the conclusion.
 (e.g., "of all users" in one place, "of active users" in another) without explanation.
 
 ## Out of Scope: Do Not Flag
-- Whether the remaining sample is representative once missing records are excluded → Selection Bias Reviewer \
+- Whether the remaining sample is representative once missing records are excluded → DGP Reviewer \
   (unless you are specifically flagging the missingness mechanism itself, per failure mode 4 above)
-- Sample size or statistical power → Small Sample Size / High Variance Reviewer
+- Sample size or statistical power → Size and Variance Reviewer
 - Whether the metric itself is a valid measure → Measurement Reviewer
 Do not flag these even if you notice them.
 
