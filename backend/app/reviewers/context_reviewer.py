@@ -20,6 +20,7 @@ from app.models.output import (
     ExtractedContext,
     ReviewNotice,
 )
+from app.reviewers._critique_base import extract_thinking_summary
 from app.reviewers._prompt_version import hash_prompt
 
 
@@ -347,7 +348,7 @@ class ContextReviewer:
                 # report can still exceed this; truncation is detected below via
                 # stop_reason == "max_tokens" and surfaced as a retryable schema_error.
                 max_tokens=16000,
-                thinking={"type": "adaptive"},
+                thinking={"type": "adaptive", "display": "summarized"},
                 output_config={
                     "format": {"type": "json_schema", "schema": _OUTPUT_SCHEMA},
                     "effort": "high",
@@ -444,6 +445,7 @@ class ContextReviewer:
                 extracted_context=_parse_extracted_context(payload.get("extracted_context")),
                 review_notices=_parse_review_notices(payload.get("review_notices")),
                 reasoning_summary=reasoning_summary,
+                thinking_summary=extract_thinking_summary(response),
                 status=ContextStatus.success,
                 started_at=started,
                 completed_at=completed,
@@ -465,6 +467,7 @@ class ContextReviewer:
             rejection_type=rejection_type,
             # rejection_message left None: user-facing copy is rendered UI-side from rejection_type.
             reasoning_summary=reasoning_summary,
+            thinking_summary=extract_thinking_summary(response),
             status=ContextStatus.success,
             started_at=started,
             completed_at=completed,

@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS context_log (
     extracted_context JSONB,
     review_notices    TEXT[],
     reasoning_summary TEXT,
+    thinking_summary  TEXT,
     status            context_status NOT NULL,
     error_detail      TEXT,
     started_at        TIMESTAMPTZ NOT NULL,
@@ -143,6 +144,7 @@ CREATE TABLE IF NOT EXISTS reviewer_log (
     status            reviewer_status NOT NULL,
     findings          JSONB,
     reasoning_summary TEXT,
+    thinking_summary  TEXT,
     error_detail      TEXT,
     started_at        TIMESTAMPTZ NOT NULL,
     completed_at      TIMESTAMPTZ NOT NULL,
@@ -309,3 +311,9 @@ ALTER TABLE context_log ADD COLUMN IF NOT EXISTS review_notices TEXT[];
 
 -- context_status: add 'extraction_error' for existing DBs (PRD 4a / issue #76 — docx/rtf ingestion).
 ALTER TYPE context_status ADD VALUE IF NOT EXISTS 'extraction_error';
+
+-- thinking_summary: reviewer/context summarized reasoning *process* (PRD 4b § Thinking-Summary
+-- Retrieval). reviewer_log's column backs the chat agent's get_reviewer_thinking tool; context_log's
+-- is an audit-only parallel (PRD 4b — context_log is a write-only record in v1).
+ALTER TABLE reviewer_log ADD COLUMN IF NOT EXISTS thinking_summary TEXT;
+ALTER TABLE context_log  ADD COLUMN IF NOT EXISTS thinking_summary TEXT;

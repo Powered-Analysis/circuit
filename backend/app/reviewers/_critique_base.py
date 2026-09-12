@@ -316,6 +316,20 @@ def _parse_findings(payload: dict, category: ReviewerCategory) -> list[Finding]:
     ]
 
 
+def extract_thinking_summary(response) -> str | None:
+    """Concatenate the summarized thinking blocks from an Anthropic response
+    (PRD 4b § Terminology — Opus exposes no verbatim chain of thought; `display:
+    "summarized"` yields a summary of the reasoning *process*). Returns None when
+    the response carries no thinking text."""
+    parts = [
+        block.thinking
+        for block in getattr(response, "content", [])
+        if getattr(block, "type", None) == "thinking" and getattr(block, "thinking", None)
+    ]
+    joined = "\n\n".join(p.strip() for p in parts if p and p.strip())
+    return joined or None
+
+
 class BaseCritiqueReviewer:
     """Template base — subclasses set category and system_prompt as class attributes."""
     category: ReviewerCategory
@@ -334,7 +348,7 @@ class BaseCritiqueReviewer:
             response = await self._client.messages.create(
                 model=settings.reviewer_model,
                 max_tokens=8000,
-                thinking={"type": "adaptive"},
+                thinking={"type": "adaptive", "display": "summarized"},
                 output_config={
                     "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA},
                     "effort": "high",
@@ -429,6 +443,7 @@ class BaseCritiqueReviewer:
             status=status,
             findings=findings,
             reasoning_summary=reasoning_summary,
+            thinking_summary=extract_thinking_summary(response),
             started_at=started,
             completed_at=completed,
             latency_ms=latency_ms,

@@ -22,9 +22,9 @@ async def write_context_log(pool: asyncpg.Pool, result: ContextReviewerResult, r
             INSERT INTO context_log (
                 request_id, context_approved, rejection_type, rejection_message,
                 analysis_domain, analysis_type, extracted_context, review_notices, reasoning_summary,
-                status, error_detail, started_at, completed_at, latency_ms,
+                thinking_summary, status, error_detail, started_at, completed_at, latency_ms,
                 reviewer_backend, tokens_in, tokens_out, prompt_hash
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
             ON CONFLICT (request_id) DO UPDATE SET
                 context_approved = EXCLUDED.context_approved,
                 status = EXCLUDED.status,
@@ -39,6 +39,7 @@ async def write_context_log(pool: asyncpg.Pool, result: ContextReviewerResult, r
             extracted,
             review_notices,
             result.reasoning_summary,
+            result.thinking_summary,
             result.status.value,
             result.error_detail,
             result.started_at,
