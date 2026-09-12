@@ -36,7 +36,7 @@ async def upload_attachment(
     Returns None (never raises) on any failure — the review already runs off the
     in-memory bytes the dispatcher holds, so a failed durable copy must not fail
     the review. A NULL storage_url is itself a valid, representable state (it's
-    also what the 12-month retention scrub produces).
+    also what the 90-day retention scrub produces).
     """
     if not settings.supabase_url or not settings.supabase_secret_key:
         return None

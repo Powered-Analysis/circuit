@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 
-from app.models.output import AssembledReport, Finding, ReviewNotice, Severity, UnavailableCategory
+from app.models.output import AssembledReport, Finding, ReviewNotice, Severity, UnavailableCategory, Verdict
 
 _STYLE = """
 body { font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; line-height: 1.5; }
@@ -61,6 +61,20 @@ def _category_label(category: str) -> str:
     return html.escape(label)
 
 
+# PRD 3 §Report-Level Schema display labels — the stored/wire enum stays
+# good_to_go/needs_revision/walk_away; this is presentation-only (issue #156).
+_VERDICT_LABELS: dict[Verdict, str] = {
+    Verdict.good_to_go: "Good to Go",
+    Verdict.needs_revision: "Needs Revision",
+    Verdict.walk_away: "Walk Away",
+}
+
+
+def _verdict_label(verdict: Verdict) -> str:
+    label = _VERDICT_LABELS.get(verdict, verdict.value.replace("_", " ").title())
+    return html.escape(label)
+
+
 def _unavailable_item_html(u: UnavailableCategory) -> str:
     label = _category_label(u.category.value)
     reason = html.escape(u.reason)
@@ -75,7 +89,7 @@ def _review_notices_html(review_notices: list[ReviewNotice]) -> str:
 
 
 def render_report_html(report: AssembledReport) -> str:
-    verdict = html.escape(report.verdict.value)
+    verdict = _verdict_label(report.verdict)
     finding_count = report.finding_count
     highest_severity = html.escape(report.highest_severity.value) if report.highest_severity else "None"
     disclaimer = html.escape(report.disclaimer)
