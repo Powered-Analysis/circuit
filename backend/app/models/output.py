@@ -50,6 +50,8 @@ class ReviewerResult(BaseModel):
     status: ReviewerStatus
     findings: list[Finding] | None = None
     reasoning_summary: str | None = None
+    # PRD 4b — summarized reasoning *process*, loaded on demand by the chat agent (distinct from reasoning_summary)
+    thinking_summary: str | None = None
     error_detail: str | None = None
     started_at: datetime
     completed_at: datetime
@@ -101,6 +103,8 @@ class ContextReviewerResult(BaseModel):
     extracted_context: ExtractedContext | None = None
     review_notices: list[ReviewNotice] | None = None  # null on reject; [] on a clean accept
     reasoning_summary: str  # required, non-empty
+    # PRD 4b — summarized reasoning *process*, loaded on demand by the chat agent (distinct from reasoning_summary)
+    thinking_summary: str | None = None
     status: ContextStatus
     error_detail: str | None = None
     started_at: datetime

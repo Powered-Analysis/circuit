@@ -8,9 +8,10 @@ import uuid
 from app.config import settings
 from app.db.connection import get_pool
 from app.db.repos.chat_log import write_chat_turn
+from app.db.repos.reviewer_log import read_reviewer_thinking
 from app.dispatcher.session_store import SessionState
 from app.llm_client import build_anthropic_client
-from app.models.output import ReviewerStatus
+from app.models.output import ReviewerCategory, ReviewerStatus
 from app.notifier import notifier
 from app.reviewers._prompt_version import hash_prompt
 
@@ -35,6 +36,12 @@ WHAT YOU CANNOT DO:
 - Search the web or access external data
 
 When a request is out of scope: one sentence redirect, no excessive apology.
+
+REASONING VS. THINKING:
+- The reviewer reasoning shown below is each reviewer's *conclusion*. If the user asks *how* a reviewer \
+reached its conclusion — its underlying reasoning process, step by step — call the get_reviewer_thinking \
+tool for that category and answer from the thinking summary it returns. For everything else, answer from \
+the context below without the tool.
 
 STYLE:
 - Plain English for VP/Director-level readers — no statistical jargon, no notation
@@ -62,6 +69,54 @@ _BLANK_MESSAGE_CLARIFICATION = (
     "I didn't catch a question there — could you say a bit more about what "
     "you'd like to know about the report?"
 )
+
+_GET_REVIEWER_THINKING_TOOL = {
+    "name": "get_reviewer_thinking",
+    "description": (
+        "Retrieve one reviewer's thinking summary — a summary of HOW that reviewer reasoned toward "
+        "its conclusion — for this review. Use ONLY when the user asks how a conclusion was reached or "
+        "wants a reviewer's underlying reasoning process; the reviewers' conclusions (reasoning "
+        "summaries) are already in your context, so do not call this for ordinary questions. Returns "
+        "the thinking-summary text, or a short note when none is on record."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "category": {
+                "type": "string",
+                "enum": [c.value for c in ReviewerCategory],
+                "description": "Which reviewer's thinking summary to retrieve.",
+            },
+        },
+        "required": ["category"],
+        "additionalProperties": False,
+    },
+}
+
+# PRD 4b calls for a *short* tool loop and bounded, predictable per-turn token
+# spend. Cap the get_reviewer_thinking round-trips (a normal turn needs 0–1;
+# parallel tool_use covers a multi-reviewer question in one round) so a
+# misbehaving model can't hold the SSE turn open or spend unboundedly — the same
+# explicit-bound discipline the dispatcher applies to reviewer retries.
+_MAX_THINKING_TOOL_ROUNDS = 4
+
+
+async def _resolve_reviewer_thinking(pool, request_id, tool_input: dict) -> str:
+    """Execute one get_reviewer_thinking call (PRD 4b Non-Goals: scoped to this
+    session's request_id and one of the seven categories; reads only
+    reviewer_log.thinking_summary)."""
+    category_value = (tool_input or {}).get("category")
+    try:
+        category = ReviewerCategory(category_value)
+    except (ValueError, TypeError):
+        return f"'{category_value}' is not one of Circuit's seven reviewer categories."
+    summary = await read_reviewer_thinking(pool, request_id, category.value)
+    if not summary:
+        return (
+            f"No thinking summary is on record for the {category.value} reviewer — it may have been "
+            "unavailable, or produced no separate reasoning trace."
+        )
+    return summary
 
 
 def _build_context_block(state: SessionState) -> str:
@@ -188,27 +243,56 @@ async def process_message(state: SessionState, user_content: str, source: str = 
         for h in state.chat_history
     ]
 
-    # ── Stream response ───────────────────────────────────────────────────────
+    # ── Stream response (with an optional get_reviewer_thinking tool loop) ─────
     response_chunks: list[str] = []
-    cache_read: int | None = None
-    cache_write: int | None = None
+    cache_read = 0
+    cache_write = 0
+    final_msg = None
 
     try:
-        async with client.messages.stream(
-            model=settings.chat_model,
-            max_tokens=1024,
-            system=system_blocks,
-            messages=api_messages,
-        ) as stream:
-            async for text in stream.text_stream:
-                response_chunks.append(text)
-                await state.response_queue.put(
-                    f"event: delta\ndata: {json.dumps({'text': text})}\n\n"
-                )
-            final_msg = await stream.get_final_message()
+        for tool_round in range(_MAX_THINKING_TOOL_ROUNDS + 1):
+            stream_kwargs = {
+                "model": settings.chat_model,
+                "max_tokens": 1024,
+                "system": system_blocks,
+                "messages": api_messages,
+            }
+            # Offer the tool on every pass but the last; on the final pass it is
+            # withheld so the model must answer from context instead of looping
+            # further — this is what makes the loop terminate with a real reply.
+            if tool_round < _MAX_THINKING_TOOL_ROUNDS:
+                stream_kwargs["tools"] = [_GET_REVIEWER_THINKING_TOOL]
 
-        cache_read = getattr(final_msg.usage, "cache_read_input_tokens", None)
-        cache_write = getattr(final_msg.usage, "cache_creation_input_tokens", None)
+            async with client.messages.stream(**stream_kwargs) as stream:
+                async for text in stream.text_stream:
+                    response_chunks.append(text)
+                    await state.response_queue.put(
+                        f"event: delta\ndata: {json.dumps({'text': text})}\n\n"
+                    )
+                final_msg = await stream.get_final_message()
+
+            cache_read += getattr(final_msg.usage, "cache_read_input_tokens", None) or 0
+            cache_write += getattr(final_msg.usage, "cache_creation_input_tokens", None) or 0
+
+            if final_msg.stop_reason != "tool_use":
+                break
+
+            # A user turn that needs a thinking summary becomes a short tool loop
+            # (call -> tool_result -> final answer), still one turn to the user
+            # (PRD 4b § Thinking-Summary Retrieval). The tool_use/tool_result
+            # messages stay local to this turn — only the final text is appended
+            # to chat_history below.
+            tool_results = []
+            for block in final_msg.content:
+                if getattr(block, "type", None) == "tool_use":
+                    answer = await _resolve_reviewer_thinking(pool, state.request_id, block.input)
+                    tool_results.append({
+                        "type": "tool_result",
+                        "tool_use_id": block.id,
+                        "content": answer,
+                    })
+            api_messages.append({"role": "assistant", "content": final_msg.content})
+            api_messages.append({"role": "user", "content": tool_results})
 
     except Exception as exc:
         logger.exception(
