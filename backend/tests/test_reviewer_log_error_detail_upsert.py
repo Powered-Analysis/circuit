@@ -46,44 +46,27 @@ composes into `result.error_detail` itself, once, before the one
 Requires a live Postgres reachable via `DATABASE_URL` -- the `circuit-ci`
 Supabase project wired into the SDET/engineer CI loops specifically so
 DB-writing code paths don't have to be deferred to human review (issue #70,
-`docs/team/ops.md` "Secrets map", `85aa3b2`). This is the one repo function
-that can't be faithfully exercised through the `messages.create`-boundary
-mocking convention used elsewhere in this suite: the behavior lives in
-Postgres's own `CASE` evaluation inside the upsert, not in any Python
+`docs/team/ops.md` "Secrets map", `85aa3b2`). This is one of the repo
+functions that can't be faithfully exercised through the `messages.create`-
+boundary mocking convention used elsewhere in this suite: the behavior lives
+in Postgres's own `CASE` evaluation inside the upsert, not in any Python
 branch, so mocking `asyncpg` would only prove which SQL string got sent,
 never what it actually does. Skips (not fails) when no such Postgres is
-reachable -- e.g. the DB-free `backend-tests.yml` PR gate.
+reachable -- e.g. the DB-free `backend-tests.yml` PR gate. Live-pool
+skip/teardown convention lives in conftest.py's `pool_or_skip` /
+`_reset_pool_per_test` (see also test_rate_limit_atomic_sql.py, the other
+consumer).
 """
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime, timezone
 from uuid import uuid4
 
 import pytest
 
-from app.db.connection import close_pool, get_pool
 from app.db.repos.reviewer_log import write_reviewer_log
 from app.models.output import ReviewerCategory, ReviewerResult, ReviewerStatus
-
-
-@pytest.fixture(autouse=True)
-async def _reset_pool_per_test():
-    # `get_pool()` caches a module-global `asyncpg.Pool` bound to whichever
-    # event loop created it. pytest-asyncio hands each test function its own
-    # loop, so a pool left open from one test is unusable (and hangs/errors)
-    # in the next. This file is the only place in the suite that exercises a
-    # real pool rather than mocking `get_pool`, so close it after every test
-    # here to keep the two DB tests independent.
-    yield
-    await close_pool()
-
-
-async def _pool_or_skip():
-    try:
-        return await asyncio.wait_for(get_pool(), timeout=5)
-    except Exception as exc:  # noqa: BLE001 -- any connection failure means "skip", not "error"
-        pytest.skip(f"no reachable Postgres via DATABASE_URL ({type(exc).__name__}: {exc})")
+from tests.conftest import pool_or_skip
 
 
 def _result(status: ReviewerStatus, error_detail: str | None) -> ReviewerResult:
@@ -102,7 +85,7 @@ def _result(status: ReviewerStatus, error_detail: str | None) -> ReviewerResult:
 
 @pytest.mark.asyncio
 async def test_upsert_preserves_error_detail_on_a_clean_successful_rerun():
-    pool = await _pool_or_skip()
+    pool = await pool_or_skip()
     request_id = uuid4()
     async with pool.acquire() as conn:
         await conn.execute("INSERT INTO submissions (request_id) VALUES ($1)", request_id)
@@ -147,7 +130,7 @@ async def test_upsert_preserves_error_detail_on_a_clean_successful_rerun():
 
 @pytest.mark.asyncio
 async def test_upsert_concatenates_error_detail_across_two_failed_runs():
-    pool = await _pool_or_skip()
+    pool = await pool_or_skip()
     request_id = uuid4()
     async with pool.acquire() as conn:
         await conn.execute("INSERT INTO submissions (request_id) VALUES ($1)", request_id)
