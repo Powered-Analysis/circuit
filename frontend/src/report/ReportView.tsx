@@ -1,4 +1,7 @@
-import { ChatPanel } from '../chat/ChatPanel'
+import { useRef } from 'react'
+
+import { ChatPanel, type ChatPanelHandle } from '../chat/ChatPanel'
+import { useChat } from '../chat/useChat'
 import { SEVERITY_TIER_HEADINGS } from './constants'
 import { FindingCard } from './FindingCard'
 import { OutcomeStateNotice } from './OutcomeStateNotice'
@@ -19,6 +22,14 @@ export function ReportView({ report, onResubmit, onStartNewReview }: ReportViewP
   const tiers = bySeverityTier(withCategoryIndex(report.report.findings))
   const cleanPasses = cleanPassCategories(report.report.findings_by_category)
   const hasOutcomeNotices = report.inconclusive_categories.length > 0 || report.unavailable_categories.length > 0
+
+  const chat = useChat({ sessionId: report.session_id, requestId: report.request_id })
+  const chatPanelRef = useRef<ChatPanelHandle>(null)
+
+  function handleChatAboutFinding(prompt: string) {
+    void chat.sendMessage(prompt, 'starter')
+    chatPanelRef.current?.focus()
+  }
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-10">
@@ -58,6 +69,8 @@ export function ReportView({ report, onResubmit, onStartNewReview }: ReportViewP
                       finding={finding}
                       requestId={report.request_id}
                       categoryIndex={categoryIndex}
+                      onChatAboutFinding={handleChatAboutFinding}
+                      chatDisabled={chat.status !== 'active'}
                     />
                   ))}
                 </div>
@@ -93,7 +106,7 @@ export function ReportView({ report, onResubmit, onStartNewReview }: ReportViewP
           conversation scroll within the pinned panel instead of running off-screen.
         */}
         <aside className="mt-8 lg:mt-0 lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
-          <ChatPanel sessionId={report.session_id} requestId={report.request_id} />
+          <ChatPanel ref={chatPanelRef} chat={chat} />
         </aside>
       </div>
 

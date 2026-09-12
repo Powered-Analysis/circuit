@@ -1,14 +1,17 @@
-import { useEffect, useRef } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 
 import { ChatInput } from './ChatInput'
 import { ChatMessage } from './ChatMessage'
 import { ChatStarters } from './ChatStarters'
 import { CHAT_SESSION_EXPIRED_MESSAGE, START_NEW_CHAT_LABEL } from './constants'
-import { useChat } from './useChat'
+import type { UseChatResult } from './useChat'
 
 interface ChatPanelProps {
-  sessionId: string
-  requestId: string
+  chat: UseChatResult
+}
+
+export interface ChatPanelHandle {
+  focus: () => void
 }
 
 /**
@@ -18,17 +21,30 @@ interface ChatPanelProps {
  * column (see ReportView); stays visually subordinate to the report at ~30%
  * width, single column. Outer placement/spacing is the parent column's concern,
  * so no margin here.
+ *
+ * `chat` is owned by the parent (`ReportView`) rather than created here, so
+ * the per-finding "Chat about this finding" buttons living in the report
+ * column drive the same session/thread this panel renders (PRD 10 § Follow-Up
+ * Conversation Interface).
  */
-export function ChatPanel({ sessionId, requestId }: ChatPanelProps) {
-  const { messages, status, chatError, startersVisible, sendMessage, resetChat } = useChat({
-    sessionId,
-    requestId,
-  })
+export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel({ chat }, ref) {
+  const { messages, status, chatError, startersVisible, sendMessage, resetChat } = chat
   const threadEndRef = useRef<HTMLDivElement>(null)
+  const sectionRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ block: 'nearest' })
   }, [messages])
+
+  useImperativeHandle(ref, () => ({
+    focus() {
+      // `block: 'nearest'` avoids disturbing the report scroll on desktop (the
+      // sticky column is already in view) while still bringing the stacked
+      // panel into view on mobile.
+      sectionRef.current?.scrollIntoView({ block: 'nearest' })
+      sectionRef.current?.focus({ preventScroll: true })
+    },
+  }))
 
   const isExpired = status === 'expired'
   const inputDisabled = status !== 'active'
@@ -37,7 +53,12 @@ export function ChatPanel({ sessionId, requestId }: ChatPanelProps) {
   const canStartNewChat = messages.length > 0 && !isExpired
 
   return (
-    <section aria-labelledby="chat-heading" className="rounded-lg border border-slate-200 bg-slate-50/60 p-5">
+    <section
+      ref={sectionRef}
+      tabIndex={-1}
+      aria-labelledby="chat-heading"
+      className="rounded-lg border border-slate-200 bg-slate-50/60 p-5"
+    >
       <div className="flex items-center justify-between gap-2">
         <h2 id="chat-heading" className="text-sm font-semibold text-slate-900">
           Follow-up
@@ -86,4 +107,4 @@ export function ChatPanel({ sessionId, requestId }: ChatPanelProps) {
       </div>
     </section>
   )
-}
+})

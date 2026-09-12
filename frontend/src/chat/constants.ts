@@ -29,6 +29,24 @@ export const CHAT_STARTERS: ChatStarter[] = [
 export const CHAT_SESSION_EXPIRED_MESSAGE =
   "This chat session has ended and can't be resumed. Your report is still saved and visible above — start a new review if you'd like to keep asking questions."
 
+// Deviates from PRD 4b line 67's literal example text with Nicky's explicit
+// sign-off (PR #185 review thread): the quoted template read as reported
+// speech with no directive verb for the agent to act on. `category`+`severity`
+// alone isn't a unique handle — `Finding` (app/models/output.py) has no
+// title/id field — so `explanation` stays inline to anchor which finding the
+// user means when a category+severity pair repeats across findings.
+export function buildFindingChatPrompt({
+  category,
+  severity,
+  explanation,
+}: {
+  category: string
+  severity: string
+  explanation: string
+}): string {
+  return `Explain this finding — ${category} (${severity}): ${explanation}. Include concrete remediation steps in your response.`
+}
+
 export const COPY_LABEL = 'Copy'
 export const COPIED_LABEL = 'Copied'
 

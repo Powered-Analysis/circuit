@@ -1,4 +1,4 @@
-import type { ReviewerCategory, ReviewNoticeCode, Severity, Verdict } from './types'
+import type { Finding, ReviewerCategory, ReviewNoticeCode, Severity, Verdict } from './types'
 
 // Two of these don't derive from a naive title-case of the enum value
 // (dgp, size_and_variance) — always go through this map rather than
@@ -41,6 +41,25 @@ export function verdictSubhead(verdict: Verdict, findingCount: number): string {
       return `${findingCount} findings require attention before use.`
     case 'good_to_go':
       return findingCount === 0 ? ZERO_FINDING_USABLE_SUBHEAD : 'Proceed — review findings below.'
+  }
+}
+
+// PRD 10 § Report UI (lines 90–92): copy is rendered verbatim, including the
+// literal "(s)" — no dynamic singular/plural, consistent with `verdictSubhead`.
+/** Verbatim per-verdict "why this verdict" subtext (PRD 10 § Report UI, PRD 3). */
+export function verdictSubtext(verdict: Verdict, findings: Finding[]): string | null {
+  switch (verdict) {
+    case 'walk_away':
+      return 'At least one Critical finding cannot be fixed by revising the analysis.'
+    case 'needs_revision': {
+      const criticalCount = findings.filter((finding) => finding.severity === 'critical').length
+      return `The reviewers identified ${criticalCount} Critical finding(s), all fixable — revise your analysis before acting on it.`
+    }
+    case 'good_to_go': {
+      const total = findings.length
+      if (total === 0) return null
+      return `No Critical findings — the ${total} finding(s) below are worth reviewing but don't block use.`
+    }
   }
 }
 
