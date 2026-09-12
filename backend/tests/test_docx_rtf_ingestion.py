@@ -12,6 +12,18 @@ reviewer call (PRD 4a)") acceptance criteria:
   3. "Extraction failure on a corrupt file surfaces as an honest,
      plain-English error, not a content rejection."
 
+Issue #76's scope (not itself an acceptance criterion, but named directly in
+scope item 3) additionally requires: "Extraction happens once, in the
+existing single-extraction pass (PRD 4a) — no re-extraction downstream."
+PRD 4a frames the context reviewer as doing "one-time extraction — parses
+attachments ... once, held in memory and passed to the 7 critique reviewers
+so they don't each redo the work," and its own §13 goal is to "eliminate
+duplicated extraction work." The test below pins that call-count contract
+directly on the extraction helpers, since `CritiqueReviewerInput` (consumed
+by the seven downstream critique reviewers) carries only the already-
+transcribed `extracted_text` string and never raw docx/rtf bytes, so
+redundant extraction could only happen inside this one call.
+
 PRD 2 §Input Constraints lists .docx (text extracted server-side) and .rtf
 (decoded server-side) as accepted report formats. PRD 4a frames the context
 reviewer's gate decision (accept/reject) as something the LLM renders over
@@ -22,7 +34,10 @@ Per the SDET independence rule, these tests are derived from the issue and
 PRD 4a/PRD 2 only, never from PR #182's description or rationale. Mocked at
 the `messages.create` boundary (the convention established in PR #8), never
 deeper — assertions inspect the actual message content built for the LLM
-call rather than reaching into private helpers.
+call rather than reaching into private helpers. The one exception is the
+single-extraction-pass test below, which spies on (via `wraps=`, real
+behavior preserved) rather than replaces the extraction helpers, since the
+call-count contract it pins cannot be observed any other way.
 """
 from __future__ import annotations
 
@@ -183,3 +198,50 @@ async def test_corrupt_docx_surfaces_extraction_error_not_content_rejection():
     assert result.rejection_type is None
     assert result.error_detail
     assert result.reasoning_summary.strip() != ""
+
+
+# ── Scope item 3: extraction happens once, no re-extraction downstream ──
+
+@pytest.mark.asyncio
+async def test_docx_and_rtf_extraction_helpers_run_exactly_once_per_attachment():
+    """Issue #76 scope item 3 / PRD 4a: 'Extraction happens once, in the
+    existing single-extraction pass — no re-extraction downstream.' A
+    submission with two .docx and two .rtf attachments must run each
+    extraction helper exactly once per matching attachment: zero would mean
+    an attachment silently dropped, and more than once would mean the same
+    bytes were redundantly re-parsed within the pass PRD 4a promises is
+    one-time."""
+    docx_one = _docx_bytes(["First docx: Q1 signups rose 5% after the onboarding redesign."])
+    docx_two = _docx_bytes(["Second docx: Q2 churn fell 3% following the pricing change."])
+    rtf_one = rb"{\rtf1\ansi Third file: retention improved 4% after the new lifecycle emails.}"
+    rtf_two = rb"{\rtf1\ansi Fourth file: NPS rose six points after the support revamp.}"
+
+    inp = RawSubmissionInput(attachments=[
+        _attachment(docx_one, DOCX_MIME, "first.docx"),
+        _attachment(rtf_one, RTF_MIME, "third.rtf"),
+        _attachment(docx_two, DOCX_MIME, "second.docx"),
+        _attachment(rtf_two, RTF_MIME, "fourth.rtf"),
+    ])
+    reviewer, fake_client = _reviewer({
+        "decision": "accept",
+        "analysis_domain": "product analytics",
+        "analysis_type": "descriptive summary",
+        "reasoning_summary": "accepted: four attachments with stated claims",
+    })
+
+    with (
+        patch.object(ctx_mod, "_extract_docx_text", wraps=ctx_mod._extract_docx_text) as docx_spy,
+        patch.object(ctx_mod, "_extract_rtf_text", wraps=ctx_mod._extract_rtf_text) as rtf_spy,
+    ):
+        await reviewer.review(inp)
+
+    assert docx_spy.call_count == 2, "each .docx attachment must be extracted exactly once"
+    assert rtf_spy.call_count == 2, "each .rtf attachment must be extracted exactly once"
+
+    combined = "\n".join(_sent_texts(fake_client))
+    # Each attachment's text reaches the reviewer exactly once — not zero (dropped)
+    # and not duplicated (re-extracted and appended a second time).
+    assert combined.count("Q1 signups rose 5%") == 1
+    assert combined.count("Q2 churn fell 3%") == 1
+    assert combined.count("retention improved 4%") == 1
+    assert combined.count("NPS rose six points") == 1
