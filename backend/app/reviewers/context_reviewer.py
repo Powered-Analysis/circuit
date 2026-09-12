@@ -260,7 +260,7 @@ def _content_blocks_and_errors(inp: RawSubmissionInput) -> tuple[list[dict], lis
                     "type": "text",
                     "text": f"--- Attachment: {att.filename} ---\n[Circuit could not read this file.]",
                 })
-        elif att.mime_type == "text/rtf":
+        elif att.mime_type in {"text/rtf", "application/rtf"}:
             try:
                 text = _extract_rtf_text(att.content_bytes, att.filename)
                 blocks.append({"type": "text", "text": f"--- Attachment: {att.filename} ---\n{text}"})

@@ -45,6 +45,7 @@ ACCEPTED_REPORT_MIME_TYPES = {
     "text/markdown",
     "text/plain",
     "text/rtf",
+    "application/rtf",
 }
 
 # Nicky's #35 ruling accepted HEIC/HEIF/SVG/TIFF/BMP on the premise that
