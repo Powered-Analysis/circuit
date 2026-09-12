@@ -22,6 +22,7 @@ def _stub_finding(category: ReviewerCategory, severity: Severity = Severity.stan
     return Finding(
         error_category=category,
         severity=severity,
+        title=f"[STUB] Possible {category.value.replace('_', ' ')} issue",
         remediation_outlook="[STUB] This finding can likely be addressed through revision.",
         not_fixable=False,
         evidence="[STUB] The analysis states a result without accounting for a key confounding factor.",

@@ -29,6 +29,8 @@ class Severity(str, Enum):
 class Finding(BaseModel):
     error_category: ReviewerCategory
     severity: Severity
+    # Reviewer-generated short label that uniquely identifies a finding when category+severity repeats (issue #190)
+    title: str = ""
     remediation_outlook: str
     not_fixable: bool = False
     evidence: str

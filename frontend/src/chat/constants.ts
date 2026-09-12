@@ -32,19 +32,19 @@ export const CHAT_SESSION_EXPIRED_MESSAGE =
 // Deviates from PRD 4b line 67's literal example text with Nicky's explicit
 // sign-off (PR #185 review thread): the quoted template read as reported
 // speech with no directive verb for the agent to act on. `category`+`severity`
-// alone isn't a unique handle — `Finding` (app/models/output.py) has no
-// title/id field — so `explanation` stays inline to anchor which finding the
-// user means when a category+severity pair repeats across findings.
+// alone isn't a unique handle — `Finding` (app/models/output.py) now carries a
+// reviewer-generated `title`, so `title` stays inline to anchor which finding
+// the user means when a category+severity pair repeats across findings.
 export function buildFindingChatPrompt({
   category,
   severity,
-  explanation,
+  title,
 }: {
   category: string
   severity: string
-  explanation: string
+  title: string
 }): string {
-  return `Explain this finding — ${category} (${severity}): ${explanation}. Include concrete remediation steps in your response.`
+  return `Explain this finding — ${category} (${severity}): ${title}. Include concrete remediation steps in your response.`
 }
 
 export const COPY_LABEL = 'Copy'

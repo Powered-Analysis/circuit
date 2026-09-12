@@ -24,6 +24,7 @@ from app.reviewers._prompt_version import hash_prompt
 _FINDING_SCHEMA: dict = {
     "type": "object",
     "properties": {
+        "title": {"type": "string"},
         "severity": {"type": "string", "enum": ["critical", "standard"]},
         "remediation_outlook": {"type": "string"},
         "not_fixable": {"type": "boolean"},
@@ -32,7 +33,7 @@ _FINDING_SCHEMA: dict = {
         "next_step": {"type": "string"},
     },
     "required": [
-        "severity", "remediation_outlook", "not_fixable",
+        "title", "severity", "remediation_outlook", "not_fixable",
         "evidence", "explanation", "next_step",
     ],
     "additionalProperties": False,
@@ -197,6 +198,10 @@ _COMMON_STYLE_FOOTER = """\
 ## Output Style
 Write explanation for non-technical business leaders (BizOps, RevOps, Chief of Staff). \
 No statistical jargon. Explain why the finding matters in business terms.
+
+Write title as a short (aim for ≤ ~8 words) plain-language noun phrase naming the specific problem — no \
+jargon, not a full sentence. It is this finding's unique handle, so make it specific enough to tell apart \
+from another finding in the same category and easy to skim at a glance.
 
 Write evidence as a direct quote or close paraphrase of the exact passage that grounds the finding.
 
