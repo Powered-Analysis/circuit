@@ -65,6 +65,51 @@ for shipping code.
 schedule. Same DST caveat as above: a manual start re-anchors the daily phase
 to that wall-clock time going forward.
 
+## Volume maintenance
+
+The scheduled machine is the only thing that can mount `pm_data`, and it
+only ever runs `entrypoint.sh` — there is no way to look at the ledger or the
+repo clones without either starting it (a full PM run, which also re-anchors
+the daily schedule) or working on a copy. Two procedures, by what you need:
+
+**Read, or act on GitHub/Slack from the volume's contents** (recover a
+briefing from `/data/runs/`, open the PRD PR from an edit the PM left
+uncommitted in `/data/repos/circuit-prds`, inspect `state.sqlite`): fork the
+volume and mount the fork on a throwaway machine in the same app, which
+therefore has the app's secrets in its environment.
+
+```bash
+fly volumes fork <pm_data-volume-id> -a circuit-pm --name pm_maint
+fly machine run registry.fly.io/circuit-pm:<current-label> -a circuit-pm -r iad \
+  -v pm_maint:/data --vm-memory 1024 --restart no --name pm-maint \
+  --entrypoint "sleep 7200"
+fly ssh console -a circuit-pm --machine <pm-maint-id>   # or -C "<command>"
+# ... when done:
+fly machine destroy <pm-maint-id> -a circuit-pm --force
+fly volumes destroy <pm_maint-volume-id> -a circuit-pm --yes
+```
+
+The scheduled machine and its anchor are untouched. Nothing written to the
+fork reaches the real volume, so this cannot repair the ledger.
+
+**Write to the real volume** (re-apply a rejected `ledger-updates.sql` from
+`/data/failed-ledger-updates/`, fix a row by hand): swap the scheduled
+machine's entrypoint for a hold, start it, work over SSH, then restore the
+entrypoint. That start re-anchors the daily schedule to the moment you ran
+it, so finish by re-anchoring exactly as for the DST case in
+`docs/team/ops.md` — `~/.circuit-pm-reanchor.sh` (cron'd for 6:00am ET)
+destroys and recreates the machine at the right wall-clock time.
+
+```bash
+fly machine update <machine-id> -a circuit-pm --entrypoint "sleep 7200" --vm-memory 1024 --yes
+fly ssh console -a circuit-pm
+# ... when done:
+fly machine stop <machine-id> -a circuit-pm
+fly machine update <machine-id> -a circuit-pm --entrypoint /app/entrypoint.sh \
+  --image registry.fly.io/circuit-pm:<current-label> --vm-memory 1024 --skip-start --yes
+# then schedule ~/.circuit-pm-reanchor.sh for the next 6:00am ET
+```
+
 ## Secrets
 
 This app has no release, so plain `fly secrets set`/`unset` fails trying to
