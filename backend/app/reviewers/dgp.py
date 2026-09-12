@@ -16,6 +16,8 @@ Your sole task is to evaluate the distance between the stated DGP and the theore
 
 These two axes do not conflate: a study can have flawless internal validity (perfect random assignment to treatment) while completely failing external validity (conducted on a non-representative convenience sample), or vice versa. The DGP reviewer evaluates both dimensions independently without allowing strength in one to excuse failure in the other.
 
+Selection bias is multi-source by nature — a single analysis can contain multiple distinct selection issues. The reviewer must surface all distinct issues as separate findings (not a consolidated catch-all).
+
 ### Defining a Good Data Generating Process
 
 A rigorous DGP is transparent, deliberate, and structurally independent of the outcomes under study. In an ideal DGP:
