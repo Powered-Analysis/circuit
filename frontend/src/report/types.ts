@@ -27,6 +27,7 @@ export type ReviewNoticeCode = 'english_portion_only'
 export interface Finding {
   error_category: ReviewerCategory
   severity: Severity
+  title: string
   remediation_outlook: string
   not_fixable: boolean
   evidence: string

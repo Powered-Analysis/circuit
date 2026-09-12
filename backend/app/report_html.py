@@ -20,6 +20,7 @@ h2 { font-size: 1.15rem; border-bottom: 1px solid #ddd; padding-bottom: 0.25rem;
 .finding.critical { border-left: 4px solid #b3261e; }
 .finding.standard { border-left: 4px solid #8a6d00; }
 .finding .label { font-weight: 600; }
+.finding .title { font-weight: 600; margin-bottom: 2px; }
 .cat-badge { display: inline-block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #555; background: #f0f0f0; border-radius: 3px; padding: 1px 6px; margin-bottom: 4px; }
 .review-notice { border: 1px solid #b6d4e3; background: #eaf3fa; color: #1a4b6b; border-radius: 6px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
 .disclaimer { font-style: italic; color: #555; margin-top: 1rem; }
@@ -41,9 +42,10 @@ def _finding_html(f: Finding) -> str:
     severity_class = html.escape(f.severity.value)
     not_fixable_suffix = " · not fixable" if f.not_fixable else ""
     category_badge = _category_label(f.error_category.value)
+    title_html = f'<div class="title">{html.escape(f.title)}</div>\n' if f.title else ""
     return f"""<div class="finding {severity_class}">
 <div class="cat-badge">{category_badge}</div>
-<div class="label">{html.escape(f.severity.value.capitalize())}{not_fixable_suffix} — {html.escape(f.remediation_outlook)}</div>
+{title_html}<div class="label">{html.escape(f.severity.value.capitalize())}{not_fixable_suffix} — {html.escape(f.remediation_outlook)}</div>
 <p><strong>Evidence:</strong> {html.escape(f.evidence)}</p>
 <p><strong>Explanation:</strong> {html.escape(f.explanation)}</p>
 <p><strong>Next step:</strong> {html.escape(f.next_step)}</p>
