@@ -52,6 +52,7 @@ def _finding(category: ReviewerCategory) -> Finding:
     return Finding(
         error_category=category,
         severity=Severity.standard,
+        title="Placeholder finding title",
         not_fixable=False,
         remediation_outlook="minor tweak",
         evidence="the analysis states X",
