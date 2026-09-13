@@ -42,10 +42,10 @@ def _finding_html(f: Finding) -> str:
     severity_class = html.escape(f.severity.value)
     not_fixable_suffix = " · not fixable" if f.not_fixable else ""
     category_badge = _category_label(f.error_category.value)
-    title_html = f'<div class="title">{html.escape(f.title)}</div>\n' if f.title else ""
     return f"""<div class="finding {severity_class}">
 <div class="cat-badge">{category_badge}</div>
-{title_html}<div class="label">{html.escape(f.severity.value.capitalize())}{not_fixable_suffix} — {html.escape(f.remediation_outlook)}</div>
+<div class="title">{html.escape(f.title)}</div>
+<div class="label">{html.escape(f.severity.value.capitalize())}{not_fixable_suffix} — {html.escape(f.remediation_outlook)}</div>
 <p><strong>Evidence:</strong> {html.escape(f.evidence)}</p>
 <p><strong>Explanation:</strong> {html.escape(f.explanation)}</p>
 <p><strong>Next step:</strong> {html.escape(f.next_step)}</p>

@@ -183,8 +183,7 @@ def _build_context_block(state: SessionState) -> str:
                     lines.append(
                         f"  Finding {i} ({f.severity.value} severity, {fixable}):"
                     )
-                    if f.title:
-                        lines.append(f"    Title: {f.title}")
+                    lines.append(f"    Title: {f.title}")
                     lines.append(f"    Evidence: {f.evidence}")
                     lines.append(f"    Explanation: {f.explanation}")
                     lines.append(f"    Next step: {f.next_step}")
