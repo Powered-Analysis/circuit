@@ -58,6 +58,7 @@ def _finding(
     return Finding(
         error_category=category,
         severity=severity,
+        title="Sample finding",
         not_fixable=not_fixable,
         remediation_outlook="minor tweak",
         evidence="the analysis states X",

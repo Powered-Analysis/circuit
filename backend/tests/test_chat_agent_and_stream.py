@@ -468,6 +468,7 @@ def test_context_block_distinguishes_no_findings_inconclusive_and_unavailable():
                 Finding(
                     error_category=ReviewerCategory.missing_data,
                     severity=Severity.critical,
+                    title="Revenue nulls concentrated in Q4",
                     remediation_outlook="unclear",
                     not_fixable=True,
                     evidence="12% of rows have a null revenue field",

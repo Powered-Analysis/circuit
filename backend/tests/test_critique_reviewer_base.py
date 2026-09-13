@@ -100,6 +100,7 @@ def _input(**figures_kwargs) -> CritiqueReviewerInput:
 def _finding_payload(**overrides) -> dict:
     finding = {
         "severity": "standard",
+        "title": "Sample finding",
         "remediation_outlook": "minor tweak",
         "not_fixable": False,
         "evidence": "the analysis states X",
