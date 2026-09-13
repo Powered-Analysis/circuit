@@ -99,6 +99,7 @@ def _input(**figures_kwargs) -> CritiqueReviewerInput:
 
 def _finding_payload(**overrides) -> dict:
     finding = {
+        "title": "Placeholder finding title",
         "severity": "standard",
         "remediation_outlook": "minor tweak",
         "not_fixable": False,
