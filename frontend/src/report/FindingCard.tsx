@@ -116,7 +116,7 @@ export function FindingCard({
     const prompt = buildFindingChatPrompt({
       category: categoryLabel,
       severity: SEVERITY_LABELS[finding.severity],
-      title: finding.title || finding.explanation,
+      title: finding.title,
     })
     onChatAboutFinding(prompt)
   }
@@ -146,9 +146,7 @@ export function FindingCard({
         )}
       </div>
 
-      {finding.title && (
-        <h3 className="mt-3 text-sm font-semibold text-slate-900">{finding.title}</h3>
-      )}
+      <h3 className="mt-3 text-sm font-semibold text-slate-900">{finding.title}</h3>
 
       <p className="mt-3 text-sm text-slate-700">
         <span className="font-medium text-slate-500">Remediation outlook: </span>
