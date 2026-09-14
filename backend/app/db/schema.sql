@@ -36,6 +36,11 @@ DO $$ BEGIN CREATE TYPE reviewer_status AS ENUM (
     'success', 'timeout', 'schema_error', 'api_error', 'no_findings', 'inconclusive'
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
+DO $$ BEGIN CREATE TYPE prompt_reviewer_category AS ENUM (
+    'context', 'measurement', 'dgp', 'causality',
+    'size_and_variance', 'missing_data', 'outliers', 'data_visualization'
+); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
 DO $$ BEGIN CREATE TYPE attachment_type AS ENUM (
     'report', 'figure'
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
@@ -154,6 +159,28 @@ CREATE TABLE IF NOT EXISTS reviewer_log (
     tokens_out        INT,
     prompt_hash       TEXT,  -- sha256(system_prompt)[:12], pins the exact prompt text used
     PRIMARY KEY (request_id, category)
+);
+
+-- ── Prompts (content-addressed provenance registry, PRD 9 / PRD 7) ─────────────
+-- Standalone registry keyed by prompt_hash (not request_id) — not a child of submissions,
+-- since it holds Circuit's own reviewer prompts, never user data, and is therefore exempt
+-- from the 90-day retention scrub (app/db/repos/retention.py never touches this table).
+-- reviewer_log.prompt_hash / context_log.prompt_hash are SOFT references into this table
+-- (no hard FK, to avoid write-ordering coupling between prompt registration and result
+-- persistence). Upserted on first sight of each assembled prompt.
+
+CREATE TABLE IF NOT EXISTS prompts (
+    prompt_hash        TEXT PRIMARY KEY,
+    reviewer_category  prompt_reviewer_category NOT NULL,
+    system_prompt_text TEXT NOT NULL,
+    user_template_hash TEXT,
+    user_template_text TEXT,
+    model              TEXT,
+    effort             TEXT,
+    thinking_display   TEXT,
+    max_tokens         INT,
+    output_schema      JSONB,
+    first_seen_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- ── Attachments ───────────────────────────────────────────────────────────────

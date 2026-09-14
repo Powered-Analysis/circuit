@@ -64,6 +64,22 @@ class ReviewerResult(BaseModel):
     prompt_hash: str | None = None  # sha256(system_prompt)[:12] — pins the exact prompt text used
 
 
+class PromptProvenance(BaseModel):
+    """Content-addressed provenance for one assembled reviewer prompt, written to the
+    `prompts` registry (PRD 9 / PRD 7) so prompt_hash on reviewer_log/context_log
+    dereferences to recoverable text."""
+    prompt_hash: str
+    reviewer_category: str  # a ReviewerCategory value, or "context"
+    system_prompt_text: str
+    user_template_hash: str | None = None
+    user_template_text: str | None = None
+    model: str
+    effort: str
+    thinking_display: str
+    max_tokens: int
+    output_schema: dict
+
+
 # ── Context reviewer ──────────────────────────────────────────────────────────
 
 class ExtractedContext(BaseModel):

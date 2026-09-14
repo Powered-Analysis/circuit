@@ -18,6 +18,7 @@ from app.models.output import (
     ContextReviewerResult,
     ContextStatus,
     ExtractedContext,
+    PromptProvenance,
     ReviewNotice,
 )
 from app.reviewers._critique_base import extract_thinking_summary
@@ -171,6 +172,13 @@ human auditor learns *why* you rejected, so it matters most for `other`.)
 """
 
 _PROMPT_HASH = hash_prompt(_SYSTEM_PROMPT)
+
+# 16000, not 8000 (the critique reviewers' cap): this call also transcribes attachment
+# text (extracted_text) into the same output budget as thinking + the other structured
+# fields.
+_CONTEXT_MAX_TOKENS = 16000
+_CONTEXT_EFFORT = "high"
+_CONTEXT_THINKING_DISPLAY = "summarized"
 
 _OUTPUT_SCHEMA: dict = {
     "type": "object",
@@ -343,15 +351,13 @@ class ContextReviewer:
         try:
             response = await self._client.messages.create(
                 model=settings.reviewer_model,
-                # 16000, not 8000: this call now also transcribes attachment text (extracted_text)
-                # into the same output budget as thinking + the other structured fields. A long
-                # report can still exceed this; truncation is detected below via
-                # stop_reason == "max_tokens" and surfaced as a retryable schema_error.
-                max_tokens=16000,
-                thinking={"type": "adaptive", "display": "summarized"},
+                # A long report can still exceed _CONTEXT_MAX_TOKENS; truncation is detected
+                # below via stop_reason == "max_tokens" and surfaced as a retryable schema_error.
+                max_tokens=_CONTEXT_MAX_TOKENS,
+                thinking={"type": "adaptive", "display": _CONTEXT_THINKING_DISPLAY},
                 output_config={
                     "format": {"type": "json_schema", "schema": _OUTPUT_SCHEMA},
-                    "effort": "high",
+                    "effort": _CONTEXT_EFFORT,
                 },
                 system=_SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": content_blocks}],
@@ -476,4 +482,20 @@ class ContextReviewer:
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             prompt_hash=_PROMPT_HASH,
+        )
+
+    def prompt_provenance(self) -> PromptProvenance:
+        return PromptProvenance(
+            prompt_hash=_PROMPT_HASH,
+            reviewer_category="context",
+            system_prompt_text=_SYSTEM_PROMPT,
+            # No user_template_*: the context reviewer's user message is a variable
+            # multimodal block list, not one deterministic text template.
+            user_template_hash=None,
+            user_template_text=None,
+            model=settings.reviewer_model,
+            effort=_CONTEXT_EFFORT,
+            thinking_display=_CONTEXT_THINKING_DISPLAY,
+            max_tokens=_CONTEXT_MAX_TOKENS,
+            output_schema=_OUTPUT_SCHEMA,
         )
