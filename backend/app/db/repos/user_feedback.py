@@ -27,26 +27,6 @@ async def upsert_finding_vote(
         )
 
 
-async def upsert_chat_vote(
-    pool: asyncpg.Pool,
-    request_id: UUID,
-    chat_log_id: UUID,
-    vote: str,
-) -> None:
-    async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            INSERT INTO user_feedback (request_id, target_type, chat_log_id, vote)
-            VALUES ($1, 'chat_message', $2, $3)
-            ON CONFLICT (chat_log_id) WHERE target_type = 'chat_message'
-            DO UPDATE SET vote = EXCLUDED.vote, updated_at = NOW()
-            """,
-            request_id,
-            chat_log_id,
-            vote,
-        )
-
-
 async def delete_finding_vote(
     pool: asyncpg.Pool,
     request_id: UUID,
@@ -69,20 +49,4 @@ async def delete_finding_vote(
             request_id,
             reviewer_category,
             finding_index,
-        )
-
-
-async def delete_chat_vote(
-    pool: asyncpg.Pool,
-    chat_log_id: UUID,
-) -> None:
-    # See delete_finding_vote: clearing removes the row, idempotently.
-    async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            DELETE FROM user_feedback
-            WHERE target_type = 'chat_message'
-              AND chat_log_id = $1
-            """,
-            chat_log_id,
         )
