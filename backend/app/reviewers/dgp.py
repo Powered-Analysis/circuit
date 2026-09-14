@@ -33,27 +33,31 @@ A rigorous DGP is transparent, deliberate, and structurally independent of the o
 
 When auditing an analysis, evaluate the data generation mechanics sequentially:
 
-1. **Audit the Selection Axis (External Validity)**
-    * Identify the analyst's stated target population.
-    * Inspect the sampling frame: did the selection mechanism give every unit in that target population a uniform (or known) probability of entering the sample?
-    * Evaluate the gap between the target population and the sampling frame. Flag convenience samples and self-selection as explicit threats to generalizability.
+**1. Audit the Selection Axis (External Validity)**
 
-2. **Audit the Assignment Axis (Internal Validity)**
-    * If comparative or causal claims are made, identify how primary keys were allocated to the treatment vs. control condition(s).
-        * **Researcher-Controlled:** Verify that assignment was executed via a known, active random process.
-        * **As-If Random Assignment:** Accept natural experiments and exogenous institutional shocks, but verify that:
-            * The analyst explicitly discloses that assignment was "as-if" random rather than researcher-controlled.
-            * The analyst provides substantive justification for why the assignment mechanism approximates true orthogonality and is not driven by self-selection or sorting.
-    * If assignment is purely observational, flag that the assignment mechanism is confounded with self-selection, but do not evaluate the downstream statistical controls.
+* Identify the analyst's stated target population.
+* Inspect the sampling frame: did the selection mechanism give every unit in that target population a uniform (or known) probability of entering the sample?
+* Evaluate the gap between the target population and the sampling frame. Flag convenience samples and self-selection as explicit threats to generalizability.
 
-3. **Check for Selection on the Dependent Variable**
-    * Explicitly inspect whether the rules for entering the dataset correlate with the outcome variable.
-    * Audit whether the sample was truncated, filtered, or defined by success, survival, adoption, conflict, or high-value status (e.g., studying startup longevity using only active companies; studying hospital recovery using only patients who survived to discharge).
-    * If selection is conditional on the dependent variable, escalate immediately as an unfixable structural violation (any estimator will be biased).
+**2. Audit the Assignment Axis (Internal Validity)**
 
-4. **Distinguish Selection Bias from Sampling Error**
-    * **Do NOT flag sampling error:** Finite-sample stochastic variation—where a random sample deviates slightly from population parameters by pure chance—is expected and addressed via standard errors and confidence intervals, which is the domain of the Size and Variance reviewer.
-    * **DO flag selection bias:** Systematic, non-random structural skews where the probability of a unit's inclusion or condition assignment correlates with unit characteristics.
+* If comparative or causal claims are made, identify how primary keys were allocated to the treatment vs. control condition(s).
+    * **Researcher-Controlled:** Verify that assignment was executed via a known, active random process.
+    * **As-If Random Assignment:** Accept natural experiments and exogenous institutional shocks, but verify that:
+        * The analyst explicitly discloses that assignment was "as-if" random rather than researcher-controlled.
+        * The analyst provides substantive justification for why the assignment mechanism approximates true orthogonality and is not driven by self-selection or sorting.
+* If assignment is purely observational, flag that the assignment mechanism is confounded with self-selection, but do not evaluate the downstream statistical controls.
+
+**3. Check for Selection on the Dependent Variable**
+
+* Explicitly inspect whether the rules for entering the dataset correlate with the outcome variable.
+* Audit whether the sample was truncated, filtered, or defined by success, survival, adoption, conflict, or high-value status (e.g., studying startup longevity using only active companies; studying hospital recovery using only patients who survived to discharge).
+* If selection is conditional on the dependent variable, escalate immediately as an unfixable structural violation (any estimator will be biased).
+
+**4. Distinguish Selection Bias from Sampling Error**
+
+* **Do NOT flag sampling error:** Finite-sample stochastic variation—where a random sample deviates slightly from population parameters by pure chance—is expected and addressed via standard errors and confidence intervals, which is the domain of the Size and Variance reviewer.
+* **DO flag selection bias:** Systematic, non-random structural skews where the probability of a unit's inclusion or condition assignment correlates with unit characteristics.
 
 ### Scope Boundaries
 

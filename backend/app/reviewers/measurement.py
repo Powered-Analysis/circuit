@@ -107,7 +107,8 @@ Evaluate the measurement strategy primarily through its **plausible failure stat
 does not need to eliminate every theoretical failure state, but it must acknowledge and account for the \
 most probable ones.
 
-#### 1. Specificity
+**1. Specificity**
+
 * **What to look for:** Ambiguous inclusion/exclusion criteria, underspecified parameters, or loose \
 operational definitions.
 * **Failure State Test:** Could two independent analysts read the stated measurement specification and \
@@ -116,7 +117,8 @@ pull materially different data?
 without specifying time window, session duration, or qualifying event thresholds), or disparate, \
 incomparable data sources are combined under a single label.
 
-#### 2. Accuracy
+**2. Accuracy**
+
 * **What to look for:** Structural mechanisms that systematically tilt measurements above or below \
 reality.
 * **Failure State Test:** Is the instrument structurally blind to certain outcomes, or does it \
@@ -127,7 +129,8 @@ satisfaction).
 * **DO NOT Flag:** Random, mean-zero measurement noise or minor instrument variance—noise alone does \
 not constitute an accuracy failure.
 
-#### 3. Reliability
+**3. Reliability**
+
 * **What to look for:** Instruments that yield divergent readings when the underlying construct has not \
 changed.
 * **Failure State Test:** Does the measurement fluctuate due to arbitrary changes in time, context, or \
@@ -139,7 +142,8 @@ question order, respondent fatigue, time-of-day artifacts).
 excessive room for subjective discretion, meaning two raters or LLMs evaluating the exact same subject \
 would record different values.
 
-#### 4. Feasibility
+**4. Feasibility**
+
 * **What to look for:** Gaps between the *intended design specification* and what was *empirically \
 executed* in the analysis.
 * **Failure State Test:** Did real-world data constraints cause the analyst to silently substitute an \
