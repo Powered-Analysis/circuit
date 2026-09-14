@@ -94,6 +94,42 @@ async def test_rate_limited_message_includes_prd8_canonical_countdown():
     )
 
 
+@pytest.mark.discrepancy
+@pytest.mark.xfail(
+    strict=True,
+    reason="OPEN (CPO 2026-09-13, resolving issue #106): PRD 8 §Core Experience — the "
+    "at-limit copy must NOT direct users to the operator; the dispatcher still appends "
+    "'For a higher limit, contact the operator.' Engineer: drop that sentence. Then "
+    "this xpasses. Tracked in #106.",
+)
+@pytest.mark.asyncio
+async def test_rate_limited_message_does_not_direct_user_to_the_operator():
+    """PRD 8 §Core Experience (the section that governs the at-limit copy): 'The copy
+    does not direct users to contact the operator; the operator-override path exists
+    ... but is not advertised in the error message.' Nicky arbitrated this direction
+    on 2026-09-13, resolving PRD 8's internal contradiction (three other sections imply
+    an appeal path). The dispatcher currently appends 'For a higher limit, contact the
+    operator.' — this pin fails until that sentence is removed."""
+    over_limit_status = RateLimitStatus(
+        limit=10, used=10, remaining=0,
+        resets_at=datetime(2026, 9, 7, tzinfo=timezone.utc),
+    )
+    with patch.object(dispatcher_mod, "create_submission", AsyncMock()), \
+         patch.object(dispatcher_mod, "_persist_attachments", AsyncMock()), \
+         patch.object(dispatcher_mod, "check_and_increment", AsyncMock(return_value=None)), \
+         patch.object(dispatcher_mod, "log_rate_limited", AsyncMock()), \
+         patch.object(dispatcher_mod, "get_status", AsyncMock(return_value=over_limit_status)):
+        agen = dispatcher_mod.dispatch(_make_input(uuid4()), pool=None)
+        event, data = _parse_sse(await _first_event(agen))
+
+    assert event == "error" and data["code"] == "rate_limited"
+    msg = data["message"].lower()
+    assert "operator" not in msg and "contact" not in msg, (
+        "PRD 8 §Core Experience: the at-limit message must not advertise the "
+        f"operator-appeal path — got: {data['message']!r}"
+    )
+
+
 @pytest.mark.asyncio
 async def test_eval_harness_submission_skips_the_rate_limit_gate():
     """PRD 8 Integration Points: rate limiting is skipped for the PRD 7

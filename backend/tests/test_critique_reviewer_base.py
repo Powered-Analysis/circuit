@@ -55,6 +55,7 @@ from app.models.output import (
     ReviewerCategory,
     ReviewerStatus,
 )
+from app.config import settings
 from app.reviewers import _critique_base as base_mod
 from app.reviewers._critique_base import BaseCritiqueReviewer, build_user_content
 
@@ -280,6 +281,37 @@ async def test_token_usage_recorded_on_success():
 
     assert result.tokens_in == 123
     assert result.tokens_out == 45
+
+
+# ── The Anthropic request itself (PRD 4 Structured Output Contract, XC-4) ────
+
+@pytest.mark.asyncio
+async def test_review_sends_the_prd4_anthropic_request_contract():
+    """Gap B: no test inspected the outbound Anthropic request on any surface.
+    PRD 4 / tech spec XC-4 pin the reviewer call — Opus (settings.reviewer_model),
+    effort:high, adaptive thinking with summarized display, a json_schema output_config
+    whose schema forbids extra keys (additionalProperties:false), and NO temperature
+    (adaptive thinking governs its own sampling). A silent model downgrade, a dropped
+    display:summarized (which would null every thinking_summary and empty
+    get_reviewer_thinking), or a stray temperature all pass every other test — this one
+    fails."""
+    payload = {"findings": [], "reasoning_summary": "clean", "could_not_assess": False}
+    client = _fake_client(_text_response(payload))
+    reviewer = _reviewer(_FakeTextReviewer, client)
+
+    await reviewer.review(_input())
+
+    kwargs = client.messages.create.call_args.kwargs
+    assert kwargs["model"] == settings.reviewer_model
+    assert kwargs["thinking"] == {"type": "adaptive", "display": "summarized"}
+    fmt = kwargs["output_config"]["format"]
+    assert fmt["type"] == "json_schema"
+    assert fmt["schema"] is base_mod.OUTPUT_SCHEMA
+    assert fmt["schema"]["additionalProperties"] is False
+    assert kwargs["output_config"]["effort"] == "high"
+    assert "temperature" not in kwargs
+    # The reviewer's own system prompt drives the call; the submission rides the user turn.
+    assert kwargs["system"] == _FakeTextReviewer.system_prompt
 
 
 # ── Multimodal image block construction (PRD 6, Data Visualization only) ────

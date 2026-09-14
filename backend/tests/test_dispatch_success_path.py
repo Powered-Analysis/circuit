@@ -238,3 +238,50 @@ async def test_successful_dispatch_finalizes_critique_log_and_stores_chat_sessio
     assert state.request_id == inp.request_id
     assert len(state.reviewer_results) == 7, "all seven critique categories should be in the handed-off session"
     assert state.report.verdict is not None
+
+
+# ── SSE Event Contract (XC-6) — pinned to the CODE shape per Nicky's 2026-09-13 ──
+# arbitration (adopt code over the tech-spec table; the tech-spec SSE table is to be
+# updated to match, tracked in the handoff). Gap B in the audit: no test observed a
+# `progress` event at all, and `report.highest_severity`'s nullability was unasserted.
+
+async def test_progress_events_are_eight_context_first_then_seven_critique_with_raw_status():
+    """One `progress` event per stage: step 1 is the context reviewer (phase
+    'context', category null), steps 2-8 the seven critique reviewers (phase
+    'critique'), `total` always 8. Per Q3, the critique `status` carries the RAW
+    reviewer status ('no_findings' here), not the tech-spec table's
+    complete|timeout|failed — the loading bar is category-agnostic and ignores it,
+    while the granular value feeds the report's per-category outcome states."""
+    context_result = _approved_context_result([])
+    reviewer_fn = _make_reviewer_fn(failing=set())
+
+    chunks = await _run_full_dispatch(_make_input(), context_result, reviewer_fn, Mock(), SessionStore())
+    progress = [d for e, d in _parse_sse_events(chunks) if e == "progress"]
+
+    assert len(progress) == 8
+    assert progress[0] == {"step": 1, "total": 8, "phase": "context", "category": None, "status": "complete"}
+    critique = progress[1:]
+    assert [p["step"] for p in critique] == [2, 3, 4, 5, 6, 7, 8]
+    assert all(p["phase"] == "critique" and p["total"] == 8 for p in critique)
+    assert {p["category"] for p in critique} == {c.value for c in ReviewerCategory}
+    # Raw reviewer status, NOT the spec table's complete|timeout|failed (Q3 decision).
+    assert all(p["status"] == "no_findings" for p in critique)
+
+
+async def test_report_event_highest_severity_is_null_on_a_zero_finding_report():
+    """Q3: the tech-spec table lists highest_severity as critical|standard, but a
+    clean report has no findings and therefore no highest severity — the code sends
+    null, which is correct. Also round-trips the terminal event's identity fields:
+    session_id == request_id (v1 carries the same value) and permalink == /r/<id>."""
+    context_result = _approved_context_result([])
+    reviewer_fn = _make_reviewer_fn(failing=set())  # all no_findings
+
+    chunks = await _run_full_dispatch(_make_input(), context_result, reviewer_fn, Mock(), SessionStore())
+    event, data = _parse_sse_events(chunks)[-1]
+
+    assert event == "report"
+    assert data["highest_severity"] is None
+    assert data["finding_count"] == 0
+    assert data["verdict"] == "good_to_go"
+    assert data["session_id"] == data["request_id"]
+    assert data["permalink"] == f"/r/{data['request_id']}"

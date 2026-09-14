@@ -49,6 +49,8 @@ import asyncio
 from datetime import datetime, timezone
 from uuid import uuid4
 
+import pytest
+
 from app.dispatcher import dispatcher as dispatcher_mod
 from app.models.input import RawSubmissionInput
 from app.models.output import (
@@ -146,9 +148,14 @@ async def test_both_attempts_fail_marks_category_unavailable_with_both_reasons()
     """PRD 4: 'On second failure the row is logged with status = api_error
     and the category is marked unavailable.' Both failure reasons must be
     recorded, not just the last one — the first is otherwise lost."""
+    # Both attempts are api_error so the terminal-status assertion is unambiguous
+    # under the CPO's 2026-09-13 schema_error/api_error distinction (final
+    # attempt's failure type wins). The malformed-output terminal case is pinned
+    # separately in test_double_schema_error_is_terminal_schema_error_not_api_error.
+    # This test's own invariant is that BOTH failure reasons survive in error_detail.
     reviewer = _ScriptedReviewer([
         _result(ReviewerStatus.api_error, error_detail="first call: 503"),
-        _result(ReviewerStatus.schema_error, error_detail="second call: bad enum"),
+        _result(ReviewerStatus.api_error, error_detail="second call: 502"),
     ])
 
     result = await dispatcher_mod._run_reviewer_with_timeout(
@@ -158,7 +165,39 @@ async def test_both_attempts_fail_marks_category_unavailable_with_both_reasons()
     assert reviewer.calls == 2
     assert result.status == ReviewerStatus.api_error
     assert "first call: 503" in result.error_detail
-    assert "second call: bad enum" in result.error_detail
+    assert "second call: 502" in result.error_detail
+
+
+@pytest.mark.discrepancy
+@pytest.mark.xfail(
+    strict=True,
+    reason="OPEN (CPO 2026-09-13): PRD 4 §Failure Isolation vs §Structured Output. A "
+    "malformed-output double failure must log terminal status=schema_error, not "
+    "api_error, so PRD 11's all-api_error credential signature and PRD 7's schema_error "
+    "analytics stay meaningful. _run_reviewer_with_timeout hardcodes api_error on any "
+    "double failure. Engineer: make the terminal status reflect the final attempt's "
+    "failure type (timeout|schema_error|api_error), here and in the context-reviewer "
+    "twin _run_context_reviewer_with_timeout. Then this xpasses. Tracked in #211.",
+)
+async def test_double_schema_error_is_terminal_schema_error_not_api_error():
+    """CPO arbitration (2026-09-13) on PRD 4's internal contradiction: the persisted
+    terminal status must distinguish a malformed/validation failure (schema_error)
+    from an API/refusal failure (api_error). A reviewer failing Pydantic/JSON
+    validation on BOTH attempts is unambiguously a schema_error case — no API
+    component — so the terminal reviewer_log row must read schema_error. Today
+    _run_reviewer_with_timeout writes api_error on any double failure, collapsing the
+    distinction PRD 11 (credential-vs-prompt alert) and PRD 7 (eval queries) depend on."""
+    reviewer = _ScriptedReviewer([
+        _result(ReviewerStatus.schema_error, error_detail="attempt 1: bad enum"),
+        _result(ReviewerStatus.schema_error, error_detail="attempt 2: missing field"),
+    ])
+
+    result = await dispatcher_mod._run_reviewer_with_timeout(
+        ReviewerCategory.measurement, reviewer, _input(), timeout_s=5
+    )
+
+    assert reviewer.calls == 2
+    assert result.status == ReviewerStatus.schema_error
 
 
 # Regression test for the fix landed in PR #146 (issue #55). Assertions are
