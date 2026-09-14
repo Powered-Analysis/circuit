@@ -19,6 +19,7 @@ from app.api.submissions import router as submissions_router
 from app.api.sessions import router as sessions_router
 from app.config import settings
 from app.db.connection import close_pool, get_pool
+from app.llm_client import check_auth_config
 from app.log_redaction import install_access_log_redaction
 
 
@@ -34,6 +35,9 @@ async def lifespan(app: FastAPI):
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     logging.getLogger("app").setLevel(logging.INFO)
+    # Fail fast on a partial WIF config rather than booting into a mode that
+    # silently fails every Anthropic call at runtime (app/llm_client.py).
+    check_auth_config()
     # Strip access_token query params out of the access log before any request
     # is served (the chat SSE stream carries the session token there — see
     # app/log_redaction.py).
