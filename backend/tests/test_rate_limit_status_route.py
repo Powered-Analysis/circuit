@@ -42,11 +42,14 @@ from uuid import uuid4
 
 import pytest
 from fastapi.params import Depends
+from fastapi.testclient import TestClient
 
 from app.api import rate_limit as rate_limit_mod
 from app.api.rate_limit import rate_limit_status
 from app.auth import AuthenticatedUser, require_user
+from app.config import settings as app_settings
 from app.db.repos.rate_limits import RateLimitStatus
+from app.main import app
 
 
 def _user(user_id) -> AuthenticatedUser:
@@ -93,22 +96,18 @@ async def test_rate_limit_status_scopes_lookup_to_the_authenticated_caller():
     get_status_mock.assert_awaited_once_with(pool, caller_id)
 
 
-@pytest.mark.asyncio
-async def test_rate_limit_status_never_leaks_across_two_different_callers():
-    """Two distinct callers in sequence must each only ever read their own
-    status — falsifies any accidental sharing of module-level state between
-    requests (e.g. a cached pool or status keyed by something other than the
-    verified caller)."""
-    first_caller, second_caller = uuid4(), uuid4()
-    assert first_caller != second_caller
-    pool = object()
+def test_rate_limit_endpoint_requires_authentication():
+    """PRD 1: auth is checked on every API call. Driven through the real ASGI app:
+    GET /api/rate-limit with no session token is rejected at the require_user
+    dependency (401) before any handler or DB access runs. This exercises
+    Depends(require_user) end to end, which the signature-introspection guard
+    above can only approximate. auth_dev_bypass is forced off so the check runs
+    even if the ambient env enables the local-dev bypass."""
+    client = TestClient(app)
+    with patch.object(app_settings, "auth_dev_bypass", False):
+        resp = client.get("/api/rate-limit")
 
-    with patch.object(rate_limit_mod, "get_pool", AsyncMock(return_value=pool)), \
-         patch.object(rate_limit_mod, "get_status", AsyncMock(return_value=_status())) as get_status_mock:
-        await rate_limit_status(_user(first_caller))
-        await rate_limit_status(_user(second_caller))
-
-    assert [call.args[1] for call in get_status_mock.await_args_list] == [first_caller, second_caller]
+    assert resp.status_code == 401
 
 
 # ── Response contract: the live count PRD 10 renders ───────────────────────

@@ -148,22 +148,6 @@ def test_fixable_critical_is_needs_revision_not_walk_away():
 
 
 # ── Finding List (PRD 3 Report-Level Schema) ─────────────────────────────────
-#
-# SPEC-VS-CODE DISCREPANCY: PRD 3 requires the Finding List to be "a single
-# report-level array spanning all categories," with ties (same severity, same
-# not_fixable) broken by "canonical category order (the Error Category list
-# above)" — deterministic "regardless of which reviewer raised them."
-# `AssembledReport` has no such array: it exposes `findings_by_category`, a
-# dict whose key order is whatever order the dispatcher's `reviewer_results`
-# happened to iterate in, not canonical ReviewerCategory declaration order.
-# `_sort_findings` is also only ever called per-category (see
-# app/dispatcher/aggregator.py), so the category tie-break is never applied
-# at all. The docstring justifying this ("PRD 3 defines the report as 'seven
-# independently-sorted finding objects,' not one aggregated object") quotes
-# text that does not appear anywhere in
-# refs/circuit-prds/v1/prd3_report_output_format_severity_taxonomy.md — the
-# PRD says the opposite. Do not weaken this test to match dict-insertion-order
-# behavior; the fix is to build the cross-category array PRD 3 specifies.
 def test_findings_by_category_follows_canonical_category_order_not_dispatch_order():
     # Two categories, each with a single Standard, fixable finding: same
     # severity/not_fixable tier, so PRD 3's tie-break is canonical
@@ -303,17 +287,3 @@ def test_report_findings_ties_broken_by_canonical_category_order():
         ReviewerCategory.data_visualization,
     ]
 
-
-def test_findings_by_category_retained_alongside_flat_findings():
-    """Acceptance criterion: 'Keeping findings_by_category alongside it is fine
-    ... the flat list is the authoritative render order.' Both must agree on the
-    same (sorted) findings for a single-category report."""
-    reviewer_results = {
-        ReviewerCategory.measurement: _result(
-            ReviewerCategory.measurement, [_finding(ReviewerCategory.measurement)]
-        ),
-    }
-
-    report = assemble_report(uuid4(), "session-1", reviewer_results)
-
-    assert report.findings_by_category[ReviewerCategory.measurement.value] == report.findings

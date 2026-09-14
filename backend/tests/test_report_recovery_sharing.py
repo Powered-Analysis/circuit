@@ -187,7 +187,7 @@ def _history_row(request_id, share_slug):
     return {
         "request_id": request_id,
         "submitted_at": datetime.now(timezone.utc),
-        "verdict": "usable",
+        "verdict": "good_to_go",
         "finding_count": 3,
         "highest_severity": "standard",
         "share_slug": share_slug,

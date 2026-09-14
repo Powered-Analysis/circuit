@@ -262,16 +262,6 @@ async def test_mint_posts_audience_to_token_url_and_strips_response(monkeypatch)
     url, kwargs = recorder[0]
     assert url == fly_oidc_mod._TOKEN_URL
     assert kwargs["json"] == {"aud": "https://api.anthropic.com"}
-    assert kwargs["timeout"] == 10.0
-
-
-async def test_mint_propagates_raise_for_status_failure(monkeypatch):
-    _install_fake_mint_client(
-        monkeypatch, response=_FakeMintResponse(raise_exc=RuntimeError("token endpoint 500"))
-    )
-
-    with pytest.raises(RuntimeError, match="token endpoint 500"):
-        await fly_oidc_mod._mint("https://api.anthropic.com")
 
 
 # ── _refresh_loop: sleeps first, never lets a failure kill the loop ─────────

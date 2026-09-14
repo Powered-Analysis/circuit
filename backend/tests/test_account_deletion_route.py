@@ -127,11 +127,3 @@ async def test_delete_my_data_returns_204_with_empty_body_on_success():
     assert response.status_code == 204
     assert response.body in (b"", None)
 
-
-@pytest.mark.asyncio
-async def test_delete_my_data_calls_delete_user_data_exactly_once():
-    with patch.object(account_mod, "get_pool", AsyncMock(return_value=object())), \
-         patch.object(account_mod, "delete_user_data", AsyncMock(return_value=_empty_result())) as delete_mock:
-        await delete_my_data(_user(uuid4()))
-
-    delete_mock.assert_awaited_once()

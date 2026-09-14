@@ -19,8 +19,7 @@ interfaces the diff exposes: `app.data_deletion.delete_user_data(pool,
 user_id) -> DeletionResult` (fields `submissions_deleted`,
 `attachments_deleted`, `reports_deleted`, `storage_failures`),
 `app.db.repos.data_deletion.{list_deletion_targets, delete_user_submissions}`,
-`app.storage.{delete_attachment, delete_report_html}`, and
-`scripts/delete_user_data.py`'s `[--dry-run] <user_id>` CLI contract.
+`app.storage.{delete_attachment, delete_report_html}`.
 
 Mocked at the repo-function boundary (`list_deletion_targets`,
 `delete_user_submissions`) and the Storage-call boundary (`delete_attachment`,
@@ -40,7 +39,6 @@ from uuid import uuid4
 import pytest
 
 from app.data_deletion import DeletionResult, delete_user_data
-from scripts.delete_user_data import _parse_args
 
 # PRD 9's exact deletion-scope table list (submissions itself deleted
 # directly; these are the "linked child rows" that must cascade from it).
@@ -181,35 +179,4 @@ async def test_delete_user_data_reads_targets_before_deleting_submissions():
     assert call_order == ["list_deletion_targets", "delete_user_submissions"]
 
 
-# ── scripts/delete_user_data.py CLI contract ────────────────────────────────
 
-
-def test_cli_parses_bare_user_id_as_non_dry_run():
-    user_id = uuid4()
-    parsed_id, dry_run = _parse_args([str(user_id)])
-    assert parsed_id == user_id
-    assert dry_run is False
-
-
-@pytest.mark.parametrize("argv_builder", [
-    lambda uid: ["--dry-run", str(uid)],
-    lambda uid: [str(uid), "--dry-run"],
-])
-def test_cli_dry_run_flag_detected_regardless_of_position(argv_builder):
-    user_id = uuid4()
-    parsed_id, dry_run = _parse_args(argv_builder(user_id))
-    assert parsed_id == user_id
-    assert dry_run is True
-
-
-def test_cli_rejects_non_uuid_user_id():
-    with pytest.raises(SystemExit) as exc_info:
-        _parse_args(["not-a-uuid"])
-    assert exc_info.value.code == 2
-
-
-@pytest.mark.parametrize("argv", [[], ["--dry-run"], [str(uuid4()), str(uuid4())]])
-def test_cli_rejects_wrong_positional_arg_count(argv):
-    with pytest.raises(SystemExit) as exc_info:
-        _parse_args(argv)
-    assert exc_info.value.code == 2

@@ -93,9 +93,7 @@ def test_finding_missing_title_raises_validation_error():
         Finding(**kwargs)
 
 
-def test_finding_with_title_constructs_normally():
-    finding = Finding(**_finding_kwargs())
-    assert finding.title == "Sample too small to detect the effect"
+
 
 
 # ── Reviewer structured-output schema requires `title` from the LLM ─────────

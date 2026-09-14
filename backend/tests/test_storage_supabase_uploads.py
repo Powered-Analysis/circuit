@@ -56,25 +56,6 @@ import pytest
 from app import storage as storage_mod
 
 
-# ── _safe_filename: pure sanitization logic ────────────────────────────────
-
-
-def test_safe_filename_passes_through_already_safe_names():
-    assert storage_mod._safe_filename("report-v2.final_draft.csv") == "report-v2.final_draft.csv"
-
-
-def test_safe_filename_replaces_unsafe_characters_with_underscore():
-    assert storage_mod._safe_filename("my report (v2)!.csv") == "my_report_v2_.csv"
-
-
-def test_safe_filename_strips_leading_and_trailing_underscores():
-    assert storage_mod._safe_filename("  weird/path\\name.csv") == "weird_path_name.csv"
-
-
-def test_safe_filename_falls_back_to_file_when_fully_sanitized_away():
-    assert storage_mod._safe_filename("///???***") == "file"
-
-
 # ── shared fake httpx.AsyncClient ───────────────────────────────────────────
 
 
@@ -162,14 +143,24 @@ async def test_upload_attachment_returns_key_on_201(monkeypatch):
     assert result == f"{request_id}/2_data.csv"
 
 
-async def test_upload_attachment_sanitizes_filename_in_key(monkeypatch):
+@pytest.mark.parametrize("filename,expected_safe", [
+    ("report-v2.final_draft.csv", "report-v2.final_draft.csv"),
+    ("my file (1).csv", "my_file_1_.csv"),
+    ("  trim me  ", "trim_me"),
+    ("///???***", "file"),
+], ids=["already-safe", "unsafe-chars", "trim-edges", "fully-sanitized"])
+async def test_upload_attachment_sanitizes_filename_in_key(monkeypatch, filename, expected_safe):
+    """The storage key embeds a sanitized filename. Exercised through the public
+    upload_attachment path (not the private _safe_filename helper): an already-safe
+    name passes through, unsafe characters become underscores, leading/trailing
+    junk is trimmed, and a name that sanitizes away entirely falls back to 'file'."""
     _configure_supabase(monkeypatch)
     _install_fake_client(monkeypatch, response=_FakeResponse(200))
     request_id = uuid4()
 
-    result = await storage_mod.upload_attachment(request_id, 0, "my file (1).csv", b"x", "text/csv")
+    result = await storage_mod.upload_attachment(request_id, 0, filename, b"x", "text/csv")
 
-    assert result == f"{request_id}/0_my_file_1_.csv"
+    assert result == f"{request_id}/0_{expected_safe}"
 
 
 async def test_upload_attachment_sends_expected_headers_and_body(monkeypatch):

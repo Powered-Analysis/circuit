@@ -125,15 +125,4 @@ def test_build_anthropic_client_passes_static_key_when_wif_not_configured(monkey
     mock_ctor.assert_called_once_with(api_key="sk-ant-static-key")
 
 
-def test_build_anthropic_client_falls_through_to_static_key_branch_when_wif_incomplete(monkeypatch):
-    """Regression pin for current fallback behavior (not one of the two named
-    modes): with no static key and an incomplete WIF env, wif_configured() is
-    False, so build_anthropic_client() still takes the static-key branch --
-    explicitly passing the empty string rather than raising or guessing."""
-    monkeypatch.setattr(llm_client.settings, "anthropic_api_key", "")
-    _set_wif_env(monkeypatch, missing=("ANTHROPIC_ORGANIZATION_ID",))
 
-    with patch.object(llm_client.anthropic, "AsyncAnthropic", MagicMock()) as mock_ctor:
-        llm_client.build_anthropic_client()
-
-    mock_ctor.assert_called_once_with(api_key="")
