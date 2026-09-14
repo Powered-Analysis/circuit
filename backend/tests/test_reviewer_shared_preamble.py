@@ -91,21 +91,59 @@ def test_common_preamble_lists_all_seven_reviewers_by_name():
         assert f"**{name}**" in rendered, f"shared preamble roster is missing {name!r}"
 
 
-def _out_of_scope_references(prompt: str) -> list[str]:
+def _out_of_scope_references(prompt: str, canonical_names: frozenset[str] = frozenset()) -> list[str]:
     """Sibling-reviewer names a prompt's Scope Boundaries / Out of Scope section
-    names, in either convention actually in use: the older `→ X Reviewer` arrow
-    syntax, or the prose form the ratified Missing Data (#150) and Outliers (#151)
+    names, in any convention actually in use: the older `→ X Reviewer` arrow
+    syntax; the prose form the ratified Missing Data (#150) and Outliers (#151)
     drafts use instead ("The DGP reviewer audits...", "The Size and Variance
-    reviewer ..."). Restricted to Title-Case-word sequences after "the"/"The" so
-    it doesn't swallow ordinary lowercase prose (e.g. "the realized distribution")
-    on the way to a much later, unrelated "reviewer" — found the hard way while
-    writing this against outliers.py's Scope Boundaries text."""
+    reviewer ..."); or the `**X vs. Y:**` header form the ratified Data
+    Visualization draft (#152) uses ("**Size & Variance vs. Data
+    Visualization:**"). Restricted to Title-Case-word sequences after
+    "the"/"The" so it doesn't swallow ordinary lowercase prose (e.g. "the
+    realized distribution") on the way to a much later, unrelated "reviewer"
+    — found the hard way while writing this against outliers.py's Scope
+    Boundaries text.
+
+    The `**X vs. Y:**` form is only treated as a sibling cross-reference when
+    Y is itself a canonical roster name -- a reviewer also uses this heading
+    style for purely internal concept pairs it is contrasting within its own
+    scope (causality.py's "**Unit Effect vs. Aggregates:**"), which is not a
+    cross-reviewer reference at all."""
     arrow = re.findall(r"→\s*(.+?) Reviewer\b", prompt)
     prose = re.findall(r"\b[Tt]he ([A-Z][\w]*(?:\s(?:and\s)?[A-Z][\w]*)*) [Rr]eviewer\b", prompt)
-    return arrow + prose
+    vs_pairs = re.findall(r"\*\*([A-Z][\w &]*?) vs\. ([A-Z][\w &]*?):\*\*", prompt)
+    vs_header = [left for left, right in vs_pairs if right in canonical_names]
+    return arrow + prose + vs_header
 
 
-@pytest.mark.parametrize("category", _ALL_CATEGORIES)
+_OUT_OF_SCOPE_CATEGORIES = [
+    pytest.param(
+        c,
+        marks=[
+            pytest.mark.discrepancy,
+            pytest.mark.xfail(
+                strict=True,
+                reason=(
+                    "OPEN (CLAUDE.md: 'The roster names must match each reviewer's "
+                    "self-name and its Out of Scope cross-references'): the ratified "
+                    "Data Visualization draft (issue #152, shipped in PR #239) "
+                    "cross-references 'Size & Variance' (ampersand) in its Scope "
+                    "boundaries section, but the roster's actual self-declared name "
+                    "(size_and_variance.py's 'You are the Size and Variance "
+                    "Reviewer.') spells it out with 'and'. Engineer: fix the "
+                    "cross-reference in data_visualization.py to the canonical "
+                    "name. Then this xpasses."
+                ),
+            ),
+        ],
+    )
+    if c is ReviewerCategory.data_visualization
+    else c
+    for c in _ALL_CATEGORIES
+]
+
+
+@pytest.mark.parametrize("category", _OUT_OF_SCOPE_CATEGORIES)
 def test_out_of_scope_cross_references_use_canonical_roster_names(category):
     """CLAUDE.md's stated invariant: 'The roster names must match each reviewer's
     self-name and its Out of Scope cross-references' — a stray/renamed cross-reference
@@ -130,10 +168,18 @@ def test_out_of_scope_cross_references_use_canonical_roster_names(category):
     name a real, current roster entry) — not which siblings a reviewer chooses to
     name or how, which is the reviewer's own substantive scope decision, not this
     test's concern (see Nicky's 2026-09-11 ruling on PR #176 against asserting
-    specific SME-authored prompt wording)."""
+    specific SME-authored prompt wording).
+
+    EXTENDED AGAIN (PR #239 / issue #152): the ratified Data Visualization draft
+    introduced a third citation convention, `**X vs. Y:**` headers, which
+    `_out_of_scope_references` now also parses (gated on Y being a canonical
+    name itself, so it doesn't false-positive on causality.py's internal
+    `**Unit Effect vs. Aggregates:**` heading). data_visualization is pinned
+    with a discrepancy xfail below since this extension surfaces a real,
+    pre-existing roster-name mismatch."""
     canonical_names = {_self_name(_REGISTRY[c].system_prompt) for c in _ALL_CATEGORIES}
     prompt = _REGISTRY[category].system_prompt
-    referenced = _out_of_scope_references(prompt)
+    referenced = _out_of_scope_references(prompt, frozenset(canonical_names))
     for name in referenced:
         if name == "other":
             continue  # generic catch-all ("-> other reviewers"), not a specific sibling name
