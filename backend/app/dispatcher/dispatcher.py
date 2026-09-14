@@ -494,6 +494,7 @@ async def dispatch(
     state = SessionState(
         session_id=session_id,
         request_id=inp.request_id,
+        user_id=inp.user_id,
         context_result=context_result,
         reviewer_results=reviewer_results,
         report=report,

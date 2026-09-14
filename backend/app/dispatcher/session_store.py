@@ -15,6 +15,7 @@ class SessionState:
     context_result: ContextReviewerResult
     reviewer_results: dict
     report: AssembledReport
+    user_id: UUID | None = None
     chat_history: list[dict] = field(default_factory=list)
     # Queue for streaming chat responses back over SSE Stream B
     response_queue: asyncio.Queue = field(default_factory=asyncio.Queue)
