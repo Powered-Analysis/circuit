@@ -10,12 +10,9 @@ Governing spec: refs/circuit-prds/v1/prd8_rate_limiting_request_lifecycle.md
   - Core Experience: the at-limit canonical copy is "You've reached your daily
     limit of 10 critiques. Your limit resets at midnight UTC (in X hours Y
     minutes)." — the parenthetical countdown is part of the spec'd copy, not
-    merely derivable client-side. PRD 8's text as written also appends "For a
-    higher limit, contact the operator.", but per Nicky's review on PR #101
-    (2026-09-07) that clause is no longer canonical going forward — her call,
-    arbitrating a spec ambiguity, pending PRD 8 text + dispatcher.py copy
-    catching up (tracked in issue #106). Only the countdown is asserted below;
-    this file no longer treats the operator-contact clause as spec'd copy.
+    merely derivable client-side, and the copy must not direct users to
+    contact the operator (Nicky's arbitration on issue #106, 2026-09-13,
+    resolving PRD 8's internal contradiction; landed in PR #221).
   - Integration Points: "PRD 7 (Evaluation Framework) — rate limiting is
     skipped during the in-process eval-harness phase" — i.e. harness runs
     (RawSubmissionInput.user_id is None) never hit the rate-limit gate.
@@ -94,22 +91,13 @@ async def test_rate_limited_message_includes_prd8_canonical_countdown():
     )
 
 
-@pytest.mark.discrepancy
-@pytest.mark.xfail(
-    strict=True,
-    reason="OPEN (CPO 2026-09-13, resolving issue #106): PRD 8 §Core Experience — the "
-    "at-limit copy must NOT direct users to the operator; the dispatcher still appends "
-    "'For a higher limit, contact the operator.' Engineer: drop that sentence. Then "
-    "this xpasses. Tracked in #106.",
-)
 @pytest.mark.asyncio
 async def test_rate_limited_message_does_not_direct_user_to_the_operator():
     """PRD 8 §Core Experience (the section that governs the at-limit copy): 'The copy
     does not direct users to contact the operator; the operator-override path exists
     ... but is not advertised in the error message.' Nicky arbitrated this direction
     on 2026-09-13, resolving PRD 8's internal contradiction (three other sections imply
-    an appeal path). The dispatcher currently appends 'For a higher limit, contact the
-    operator.' — this pin fails until that sentence is removed."""
+    an appeal path)."""
     over_limit_status = RateLimitStatus(
         limit=10, used=10, remaining=0,
         resets_at=datetime(2026, 9, 7, tzinfo=timezone.utc),
