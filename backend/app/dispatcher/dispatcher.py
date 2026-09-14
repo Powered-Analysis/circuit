@@ -437,7 +437,14 @@ async def dispatch(
     context_result: ContextReviewerResult = await _run_context_reviewer_with_timeout(
         context_reviewer, inp, settings.reviewer_timeout_seconds
     )
-    await write_context_log(pool, context_result, inp.request_id)
+    # Best-effort: context_log is a write-only audit record (PRD 4a/9, no
+    # downstream read path) — a write failure (e.g. schema drift, issue #249)
+    # must never break report delivery, same rationale as the prompts-registry
+    # and report-HTML persistence above/below.
+    try:
+        await write_context_log(pool, context_result, inp.request_id)
+    except Exception as exc:
+        logger.warning("context_log write failed (request_id=%s): %s", inp.request_id, exc)
 
     if context_result.status != ContextStatus.success:
         if context_result.status != ContextStatus.extraction_error:
@@ -502,7 +509,15 @@ async def dispatch(
         result = await _run_reviewer_with_timeout(
             category, reviewer, critique_input, settings.reviewer_timeout_seconds
         )
-        await write_reviewer_log(pool, result, inp.request_id)
+        # Best-effort, same rationale as the context_log write above: a
+        # reviewer_log write failure must not take down the whole review when
+        # the reviewer itself already produced a usable result (PRD 4's "the
+        # review only fails if all reviewers fail" only holds if a logging
+        # hiccup can't masquerade as a reviewer failure).
+        try:
+            await write_reviewer_log(pool, result, inp.request_id)
+        except Exception as exc:
+            logger.warning("reviewer_log write failed (request_id=%s, category=%s): %s", inp.request_id, category.value, exc)
         return category, result
 
     tasks = [
