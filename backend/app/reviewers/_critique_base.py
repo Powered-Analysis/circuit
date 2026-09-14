@@ -14,11 +14,16 @@ from app.models.output import (
     CritiqueReviewerInput,
     ExtractedContext,
     Finding,
+    PromptProvenance,
     ReviewerCategory,
     ReviewerResult,
     ReviewerStatus,
 )
 from app.reviewers._prompt_version import hash_prompt
+
+_CRITIQUE_MAX_TOKENS = 8000
+_CRITIQUE_EFFORT = "high"
+_CRITIQUE_THINKING_DISPLAY = "summarized"
 
 # Per-finding JSON schema — error_category is set in code (fixed per reviewer)
 _FINDING_SCHEMA: dict = {
@@ -289,15 +294,23 @@ def _build_analysis_text(inp: CritiqueReviewerInput) -> str:
     return "(no analysis text provided)"
 
 
+USER_MESSAGE_TEMPLATE = (
+    "--- Analysis Context ---\n"
+    "Domain: {analysis_domain}\n"
+    "Type: {analysis_type}\n\n"
+    "{context}\n\n"
+    "--- Analysis Text ---\n"
+    "{analysis_text}"
+)
+_USER_TEMPLATE_HASH = hash_prompt(USER_MESSAGE_TEMPLATE)
+
+
 def build_user_message(inp: CritiqueReviewerInput) -> str:
-    analysis_text = _build_analysis_text(inp)
-    return (
-        f"--- Analysis Context ---\n"
-        f"Domain: {inp.analysis_domain}\n"
-        f"Type: {inp.analysis_type}\n\n"
-        f"{_format_context(inp.extracted_context)}\n\n"
-        f"--- Analysis Text ---\n"
-        f"{analysis_text}"
+    return USER_MESSAGE_TEMPLATE.format(
+        analysis_domain=inp.analysis_domain,
+        analysis_type=inp.analysis_type,
+        context=_format_context(inp.extracted_context),
+        analysis_text=_build_analysis_text(inp),
     )
 
 
@@ -362,11 +375,11 @@ class BaseCritiqueReviewer:
         try:
             response = await self._client.messages.create(
                 model=settings.reviewer_model,
-                max_tokens=8000,
-                thinking={"type": "adaptive", "display": "summarized"},
+                max_tokens=_CRITIQUE_MAX_TOKENS,
+                thinking={"type": "adaptive", "display": _CRITIQUE_THINKING_DISPLAY},
                 output_config={
                     "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA},
-                    "effort": "high",
+                    "effort": _CRITIQUE_EFFORT,
                 },
                 system=self.system_prompt,
                 messages=[{"role": "user", "content": build_user_content(inp, self.multimodal)}],
@@ -466,4 +479,18 @@ class BaseCritiqueReviewer:
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             prompt_hash=self.prompt_hash,
+        )
+
+    def prompt_provenance(self) -> PromptProvenance:
+        return PromptProvenance(
+            prompt_hash=self.prompt_hash,
+            reviewer_category=self.category.value,
+            system_prompt_text=self.system_prompt,
+            user_template_hash=_USER_TEMPLATE_HASH,
+            user_template_text=USER_MESSAGE_TEMPLATE,
+            model=settings.reviewer_model,
+            effort=_CRITIQUE_EFFORT,
+            thinking_display=_CRITIQUE_THINKING_DISPLAY,
+            max_tokens=_CRITIQUE_MAX_TOKENS,
+            output_schema=OUTPUT_SCHEMA,
         )

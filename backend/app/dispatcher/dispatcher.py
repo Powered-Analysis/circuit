@@ -22,6 +22,7 @@ import asyncpg
 from app.config import settings
 from app.db.repos.context_log import write_context_log
 from app.db.repos.critique_log import create_critique_log, fail_critique_log, finalize_critique_log, log_rate_limited
+from app.db.repos.prompts import upsert_prompt
 from app.db.repos.rate_limits import check_and_increment, get_status
 from app.db.repos.reviewer_log import write_reviewer_log
 from app.db.repos.submission_attachments import record_attachment
@@ -60,6 +61,18 @@ logger = logging.getLogger(__name__)
 
 def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+async def _register_reviewer_prompts(pool: asyncpg.Pool, reviewers) -> None:
+    """Best-effort: record each reviewer's assembled prompt in the content-addressed
+    `prompts` registry (PRD 9 / PRD 7) so prompt_hash on reviewer_log/context_log
+    dereferences to recoverable text. Upsert-on-first-sight; a registry write must
+    never break report delivery — same best-effort rationale as report-HTML persistence."""
+    try:
+        for reviewer in reviewers:
+            await upsert_prompt(pool, reviewer.prompt_provenance())
+    except Exception as exc:
+        logger.warning("prompts registry upsert failed: %s", exc)
 
 
 # DjVu and similar scanned-document formats carry an image/* MIME but are
@@ -389,6 +402,7 @@ async def dispatch(
 
     # ── Phase 1 — context reviewer ────────────────────────────────────────────
     context_reviewer = ContextReviewer()
+    await _register_reviewer_prompts(pool, [context_reviewer])
     context_result: ContextReviewerResult = await _run_context_reviewer_with_timeout(
         context_reviewer, inp, settings.reviewer_timeout_seconds
     )
@@ -449,6 +463,7 @@ async def dispatch(
     await create_critique_log(pool, inp.request_id)
 
     reviewers = build_reviewer_registry()
+    await _register_reviewer_prompts(pool, reviewers.values())
     latency_ms_token: int | None = None
     reviewer_results: dict[ReviewerCategory, ReviewerResult] = {}
 
