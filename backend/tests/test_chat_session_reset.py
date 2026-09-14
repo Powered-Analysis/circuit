@@ -40,8 +40,8 @@ from app.dispatcher.session_store import SessionState, SessionStore
 from app.models.output import AssembledReport, ContextReviewerResult, ContextStatus, Verdict
 
 
-def _user() -> AuthenticatedUser:
-    return AuthenticatedUser(user_id=uuid4(), email="user@example.com")
+def _user(user_id=None) -> AuthenticatedUser:
+    return AuthenticatedUser(user_id=user_id or uuid4(), email="user@example.com")
 
 
 def _context_result() -> ContextReviewerResult:
@@ -77,6 +77,7 @@ def _state(session_id="sess-1") -> SessionState:
     return SessionState(
         session_id=session_id,
         request_id=request_id,
+        user_id=uuid4(),
         context_result=_context_result(),
         reviewer_results={},
         report=_report(request_id),
@@ -114,7 +115,7 @@ async def test_reset_clears_chat_history_and_returns_204():
     store.put(state)
 
     with patch("app.api.sessions.session_store", store):
-        response = await reset_session(state.session_id, _user())
+        response = await reset_session(state.session_id, _user(state.user_id))
 
     assert response.status_code == 204
     assert state.chat_history == []
@@ -133,7 +134,7 @@ async def test_reset_keeps_the_session_grounded_in_the_same_report():
     store.put(state)
 
     with patch("app.api.sessions.session_store", store):
-        await reset_session(state.session_id, _user())
+        await reset_session(state.session_id, _user(state.user_id))
 
     assert store.get(state.session_id) is state
     assert state.report is original_report

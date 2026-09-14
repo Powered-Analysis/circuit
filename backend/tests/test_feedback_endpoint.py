@@ -25,9 +25,8 @@ the new frontend code declares (`useFindingVote.ts`'s request shape) rather
 than an implementation detail of PR #103.
 
 Mocked at the repo-function boundary (`get_pool`, `get_submission_owner`,
-`get_chat_message_owner`, `upsert_finding_vote`, `delete_finding_vote`,
-`upsert_chat_vote`, `delete_chat_vote`) — no real Postgres pool available to
-this suite, same convention as `test_rate_limit_dispatch.py`.
+`upsert_finding_vote`, `delete_finding_vote`) — no real Postgres pool
+available to this suite, same convention as `test_rate_limit_dispatch.py`.
 """
 from __future__ import annotations
 
@@ -68,21 +67,19 @@ def test_finding_feedback_rejects_negative_finding_index():
         )
 
 
-@pytest.mark.discrepancy
-@pytest.mark.xfail(
-    strict=True,
-    reason="OPEN (PRD 4b/PRD 9): chat-message feedback is retired (voting is findings-only), "
-    "but the feedback route still accepts target_type='chat_message'. Desired: the retired "
-    "target_type is rejected at the request contract (removed from FeedbackBody). CPO confirmed "
-    "retire (2026-09-13); PRD-sync tracked in #219. Tracked in #218.",
-)
 def test_chat_message_feedback_is_rejected_as_a_retired_target_type():
-    """PRD 4b/PRD 9 retired chat-message feedback. The desired end-state is that a
-    chat_message target_type is no longer a valid feedback target -- removed from the
-    FeedbackBody contract. It is still accepted today, so this fails (xfail) until the
-    route path is retired."""
+    """PRD 4b/PRD 9: chat-message feedback is retired (voting is findings-only) —
+    CPO confirmed retire, 2026-09-13 (issue #218). 'chat_message' is no longer a
+    valid `target_type` literal on the request contract."""
     with pytest.raises(ValidationError):
-        FeedbackBody(target_type="chat_message", request_id=uuid4(), vote="up", chat_log_id=uuid4())
+        FeedbackBody(target_type="chat_message", request_id=uuid4(), vote="up")
+
+
+def test_feedback_body_no_longer_carries_a_chat_log_id_field():
+    """The retired chat-vote path keyed on chat_log_id; the findings-only
+    contract (PRD 9) has no use for it, so it should not linger on the
+    request schema as dead surface area a client could still send."""
+    assert "chat_log_id" not in FeedbackBody.model_fields
 
 
 # ── Ownership (privacy: 404, never 403 — app/api/reports.py rationale) ───────

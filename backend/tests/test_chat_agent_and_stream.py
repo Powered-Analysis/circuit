@@ -69,8 +69,8 @@ from app.models.output import (
 )
 
 
-def _user() -> AuthenticatedUser:
-    return AuthenticatedUser(user_id=uuid4(), email="user@example.com")
+def _user(user_id=None) -> AuthenticatedUser:
+    return AuthenticatedUser(user_id=user_id or uuid4(), email="user@example.com")
 
 
 def _context_result() -> ContextReviewerResult:
@@ -106,6 +106,7 @@ def _state(session_id="sess-1", reviewer_results=None) -> SessionState:
     return SessionState(
         session_id=session_id,
         request_id=request_id,
+        user_id=uuid4(),
         context_result=_context_result(),
         reviewer_results=reviewer_results or {},
         report=_report(request_id),
@@ -228,7 +229,7 @@ async def test_send_message_returns_202_and_fires_process_message_in_the_backgro
 
     with patch("app.api.sessions.session_store", store), \
          patch("app.api.sessions.process_message", fake_process):
-        response = await send_message(state.session_id, MessageBody(content="hi there"), _user())
+        response = await send_message(state.session_id, MessageBody(content="hi there"), _user(state.user_id))
         assert response.status_code == 202
         assert fake_process.await_count == 0  # not awaited synchronously within the request
         await asyncio.sleep(0)  # let the scheduled task actually run
@@ -250,7 +251,9 @@ async def test_send_message_propagates_starter_source_for_chat_log_role():
     with patch("app.api.sessions.session_store", store), \
          patch("app.api.sessions.process_message", fake_process):
         await send_message(
-            state.session_id, MessageBody(content="Where should I focus first?", source="starter"), _user()
+            state.session_id,
+            MessageBody(content="Where should I focus first?", source="starter"),
+            _user(state.user_id),
         )
         await asyncio.sleep(0)
 
@@ -283,7 +286,7 @@ async def test_chat_stream_evicts_session_when_the_channel_closes():
     state.response_queue.put_nowait("event: delta\ndata: {}\n\n")
 
     with patch("app.api.sessions.session_store", store):
-        response = await chat_stream(state.session_id, _user())
+        response = await chat_stream(state.session_id, _user(state.user_id))
         first_chunk = await response.body_iterator.__anext__()
         assert first_chunk == "event: delta\ndata: {}\n\n"
         assert store.get(state.session_id) is not None  # still alive mid-stream

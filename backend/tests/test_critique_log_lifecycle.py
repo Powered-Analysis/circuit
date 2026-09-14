@@ -33,6 +33,19 @@ up on `pool=None`. The invariant under test — the row must leave
 `fail_critique_log` is mocked at the repo-function boundary (no real
 Postgres pool available to this suite), matching the convention in
 test_rate_limit_dispatch.py.
+
+The two DB-backed tests at the bottom of this file are a second, unrelated
+critique_log-lifecycle fix in the same spirit: PRD 9 critique_log.status must
+be `partial_failure` (not `complete`) when the assembled report ships with
+>=1 unavailable category, and the coupled half -- `list_user_reports` must
+not filter those rows back out of a user's history. Originally filed as a
+discrepancy (issue #217, PRD 9 §critique_log / PRD 11 §Severity Tiers) and
+pinned in test_open_discrepancies.py; resolved on `main` by PR #222, and
+moved here -- their natural home -- as plain passing/regression tests, per
+that file's own "replaced with a plain passing test" convention. These two
+need a real Postgres (`pool_or_skip`) since the status derivation lives in
+`finalize_critique_log`'s SQL and `list_user_reports`'s WHERE clause, not in
+any Python branch a mock could stand in for.
 """
 from __future__ import annotations
 
@@ -43,9 +56,20 @@ from uuid import uuid4
 
 import pytest
 
+from app.db.repos.critique_log import create_critique_log, finalize_critique_log, list_user_reports
+from app.db.repos.submissions import create_submission
 from app.dispatcher import dispatcher as dispatcher_mod
+from app.dispatcher.aggregator import assemble_report
 from app.models.input import RawSubmissionInput
-from app.models.output import ContextReviewerResult, ContextStatus, ReviewerResult, ReviewerStatus
+from app.models.output import (
+    ALL_CATEGORIES,
+    ContextReviewerResult,
+    ContextStatus,
+    ReviewerCategory,
+    ReviewerResult,
+    ReviewerStatus,
+)
+from tests.conftest import pool_or_skip
 
 
 def _make_input() -> RawSubmissionInput:
@@ -134,3 +158,76 @@ async def test_all_reviewers_failing_moves_critique_log_off_in_progress():
         "indistinguishable from a review that is still running."
     )
     finalize_critique_log_mock.assert_not_awaited()
+
+
+# ── partial_failure status derivation + report-history visibility (real DB) ──
+
+def _clean_and_degraded_results():
+    def _res(cat, status):
+        now = datetime.now(timezone.utc)
+        clean = status == ReviewerStatus.no_findings
+        return ReviewerResult(
+            category=cat,
+            status=status,
+            findings=[] if clean else None,
+            reasoning_summary="ok" if clean else None,
+            error_detail=None if clean else "stubbed double failure",
+            started_at=now,
+            completed_at=now,
+            latency_ms=1,
+            reviewer_backend="test",
+        )
+
+    results = {c: _res(c, ReviewerStatus.no_findings) for c in ALL_CATEGORIES}
+    results[ReviewerCategory.outliers] = _res(ReviewerCategory.outliers, ReviewerStatus.api_error)
+    return results
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_finalize_writes_partial_failure_when_a_category_is_unavailable():
+    """A report assembled with six clean categories and one failed one is a
+    partial_failure per PRD 9/PRD 11, not a clean 'complete'."""
+    pool = await pool_or_skip()
+    rid = uuid4()
+
+    report = assemble_report(rid, str(rid), _clean_and_degraded_results(), review_notices=[])
+    assert report.unavailable_categories, "sanity: report should carry >=1 unavailable category"
+
+    inp = RawSubmissionInput(request_id=rid, user_id=None, pasted_text="a genuine analysis body")
+    try:
+        await create_submission(pool, inp, validated=True, app_version="test")
+        await create_critique_log(pool, rid)
+        await finalize_critique_log(pool, report, 0, 0)
+        status = await pool.fetchval("SELECT status::text FROM critique_log WHERE request_id = $1", rid)
+    finally:
+        await pool.execute("DELETE FROM submissions WHERE request_id = $1", rid)
+
+    assert status == "partial_failure"
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_list_user_reports_includes_partial_failure_rows():
+    """The coupled half of the same fix (issue #217): once partial_failure is
+    written, list_user_reports must not filter it back out -- a degraded
+    report still belongs in the user's history, not silently vanish."""
+    pool = await pool_or_skip()
+    rid = uuid4()
+    user_id = uuid4()
+
+    report = assemble_report(rid, str(rid), _clean_and_degraded_results(), review_notices=[])
+
+    inp = RawSubmissionInput(request_id=rid, user_id=user_id, pasted_text="a genuine analysis body")
+    try:
+        await create_submission(pool, inp, validated=True, app_version="test")
+        await create_critique_log(pool, rid)
+        await finalize_critique_log(pool, report, 0, 0)
+
+        rows = await list_user_reports(pool, user_id)
+    finally:
+        await pool.execute("DELETE FROM submissions WHERE request_id = $1", rid)
+
+    assert any(row["request_id"] == rid for row in rows), (
+        "a partial_failure report must still surface in the user's report history"
+    )
