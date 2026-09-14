@@ -37,6 +37,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.config import settings
 from app.models.input import RawSubmissionInput
 from app.models.output import ContextRejectionType, ContextStatus
 from app.reviewers import context_reviewer as ctx_mod
@@ -59,6 +60,36 @@ def _reviewer(payload: dict, stop_reason: str = "end_turn") -> ctx_mod.ContextRe
 
 def _input(pasted_text: str | None = "some analysis text") -> RawSubmissionInput:
     return RawSubmissionInput(pasted_text=pasted_text)
+
+
+# ── The Anthropic request itself (PRD 4a Gate-2 surface / PRD 4 XC-4) ───────
+
+@pytest.mark.asyncio
+async def test_context_review_sends_the_prd4_anthropic_request_contract():
+    """Gap B on the Gate-2 surface: the context reviewer's request must pin Opus
+    (settings.reviewer_model), effort:high, adaptive thinking with summarized display,
+    a json_schema output_config whose schema forbids extra keys, and NO temperature.
+    A silent model downgrade or a dropped display:summarized (which would null the
+    context thinking_summary) would pass every other context-reviewer test."""
+    reviewer = _reviewer({
+        "decision": "accept",
+        "analysis_domain": "marketing attribution",
+        "analysis_type": "descriptive summary",
+        "reasoning_summary": "accepted: contains a data-grounded claim",
+    })
+
+    await reviewer.review(_input())
+
+    kwargs = reviewer._client.messages.create.call_args.kwargs
+    assert kwargs["model"] == settings.reviewer_model
+    assert kwargs["thinking"] == {"type": "adaptive", "display": "summarized"}
+    fmt = kwargs["output_config"]["format"]
+    assert fmt["type"] == "json_schema"
+    assert fmt["schema"] is ctx_mod._OUTPUT_SCHEMA
+    assert fmt["schema"]["additionalProperties"] is False
+    assert kwargs["output_config"]["effort"] == "high"
+    assert "temperature" not in kwargs
+    assert kwargs["system"] == ctx_mod._SYSTEM_PROMPT
 
 
 # ── Structured Output Contract: accept/reject field nulling ─────────────────

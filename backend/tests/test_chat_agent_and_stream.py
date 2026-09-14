@@ -52,6 +52,7 @@ from fastapi import HTTPException
 
 from app.api.sessions import MessageBody, chat_stream, send_message
 from app.auth import AuthenticatedUser
+from app.config import settings
 from app.chat import agent as agent_mod
 from app.chat.agent import _BLANK_MESSAGE_CLARIFICATION, _PROMPT_HASH
 from app.dispatcher.session_store import SessionState, SessionStore
@@ -169,6 +170,35 @@ def _patched_agent(fake_stream_factory, captured=None):
         patch.object(agent_mod, "build_anthropic_client", lambda: fake_client),
         patch.object(agent_mod, "write_chat_turn", AsyncMock()),
     )
+
+
+# ── The Anthropic request itself (PRD 4b chat surface / XC-4) ──────────────
+
+@pytest.mark.asyncio
+async def test_chat_turn_sends_the_prd4b_anthropic_request_contract():
+    """Gap B on the chat surface: the chat turn must run on Sonnet (settings.chat_model,
+    NOT the reviewers' Opus), offer the get_reviewer_thinking tool, mark the session-
+    context block with a 1-hour cache_control TTL (PRD 4b Prompt Caching -- not the
+    5-minute default), and send NO temperature. A silent model swap or a lost 1h cache
+    breakpoint would pass every other chat test."""
+    state = _state()
+    captured: dict = {}
+    p_pool, p_client, p_log = _patched_agent(lambda: _FakeStream("answer"), captured)
+    with p_pool, p_client, p_log:
+        await agent_mod.process_message(state, "explain the outliers finding")
+
+    kwargs = captured["kwargs"]
+    assert kwargs["model"] == settings.chat_model
+    assert "temperature" not in kwargs
+    assert any(t.get("name") == "get_reviewer_thinking" for t in kwargs.get("tools", [])), (
+        "PRD 4b Thinking-Summary Retrieval: the chat turn must offer the get_reviewer_thinking tool"
+    )
+    ttls = [
+        b["cache_control"].get("ttl")
+        for b in kwargs["system"]
+        if isinstance(b, dict) and b.get("cache_control")
+    ]
+    assert "1h" in ttls, f"PRD 4b Prompt Caching requires a 1-hour cache breakpoint; got ttls={ttls}"
 
 
 # ── POST /api/sessions/{id}/messages ─────────────────────────────────────────

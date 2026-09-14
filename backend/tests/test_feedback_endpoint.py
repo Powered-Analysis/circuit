@@ -68,9 +68,21 @@ def test_finding_feedback_rejects_negative_finding_index():
         )
 
 
-def test_chat_feedback_requires_chat_log_id():
+@pytest.mark.discrepancy
+@pytest.mark.xfail(
+    strict=True,
+    reason="OPEN (PRD 4b/PRD 9): chat-message feedback is retired (voting is findings-only), "
+    "but the feedback route still accepts target_type='chat_message'. Desired: the retired "
+    "target_type is rejected at the request contract (removed from FeedbackBody). CPO confirmed "
+    "retire (2026-09-13); PRD-sync tracked in #219. Tracked in #218.",
+)
+def test_chat_message_feedback_is_rejected_as_a_retired_target_type():
+    """PRD 4b/PRD 9 retired chat-message feedback. The desired end-state is that a
+    chat_message target_type is no longer a valid feedback target -- removed from the
+    FeedbackBody contract. It is still accepted today, so this fails (xfail) until the
+    route path is retired."""
     with pytest.raises(ValidationError):
-        FeedbackBody(target_type="chat_message", request_id=uuid4(), vote="up")
+        FeedbackBody(target_type="chat_message", request_id=uuid4(), vote="up", chat_log_id=uuid4())
 
 
 # ── Ownership (privacy: 404, never 403 — app/api/reports.py rationale) ───────
@@ -154,30 +166,3 @@ async def test_finding_vote_none_clears_by_deleting_not_storing():
     upsert_mock.assert_not_called()
     delete_mock.assert_awaited_once()
 
-
-# ── Chat feedback ownership is derived from chat_log_id, not the client's request_id ──
-
-@pytest.mark.asyncio
-async def test_chat_vote_404s_when_request_id_does_not_match_the_chat_turns_owner():
-    """A client pairing its own request_id with someone else's chat_log_id must
-    404 — ownership is derived from chat_log_id itself, not trusted from the
-    client-supplied request_id (app/db/repos/chat_log.py's stated rationale)."""
-    caller = _user(uuid4())
-    mismatched_request_id = uuid4()
-    chat_log_id = uuid4()
-    owner_record = {"request_id": uuid4(), "user_id": caller.user_id}  # different request_id
-    body = FeedbackBody(
-        target_type="chat_message",
-        request_id=mismatched_request_id,
-        vote="up",
-        chat_log_id=chat_log_id,
-    )
-
-    with patch.object(feedback_mod, "get_pool", AsyncMock(return_value=object())), \
-         patch.object(feedback_mod, "get_chat_message_owner", AsyncMock(return_value=owner_record)), \
-         patch.object(feedback_mod, "upsert_chat_vote", AsyncMock()) as upsert_mock:
-        with pytest.raises(HTTPException) as exc_info:
-            await submit_feedback(body, caller)
-
-    assert exc_info.value.status_code == 404
-    upsert_mock.assert_not_called()
