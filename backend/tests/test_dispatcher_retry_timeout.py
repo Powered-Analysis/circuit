@@ -42,6 +42,18 @@ reviewers. PR #146 extended its timeout fix to
 "deliberate near-duplicate" of the critique-reviewer path. That mirrored
 behavior had no direct test coverage before this file — the tests below
 under "Context reviewer" close that gap.
+
+RESOLVED DISCREPANCY (was: issue #211, closed by PR #238): CPO arbitration
+(2026-09-13) of PRD 4's §Failure Isolation vs §Structured Output Contract
+contradiction requires the terminal status on a double reviewer failure to
+reflect the *final attempt's* actual failure type (timeout/schema_error/
+api_error), not a hardcoded api_error. Before PR #238, both
+`_run_reviewer_with_timeout` and its context twin collapsed every double
+non-timeout failure to api_error regardless of the real cause. The
+schema_error-terminal tests below (both the critique-reviewer and
+context-reviewer versions) are unchanged from when they were written as
+falsifying tests and now pass because the dispatcher was fixed, not because
+the tests were weakened.
 """
 from __future__ import annotations
 
@@ -168,25 +180,15 @@ async def test_both_attempts_fail_marks_category_unavailable_with_both_reasons()
     assert "second call: 502" in result.error_detail
 
 
-@pytest.mark.discrepancy
-@pytest.mark.xfail(
-    strict=True,
-    reason="OPEN (CPO 2026-09-13): PRD 4 §Failure Isolation vs §Structured Output. A "
-    "malformed-output double failure must log terminal status=schema_error, not "
-    "api_error, so PRD 11's all-api_error credential signature and PRD 7's schema_error "
-    "analytics stay meaningful. _run_reviewer_with_timeout hardcodes api_error on any "
-    "double failure. Engineer: make the terminal status reflect the final attempt's "
-    "failure type (timeout|schema_error|api_error), here and in the context-reviewer "
-    "twin _run_context_reviewer_with_timeout. Then this xpasses. Tracked in #211.",
-)
+# Regression test for the fix landed in PR #238 (issue #211). Assertions are
+# unchanged from when this was a failing falsifying test — see the module
+# docstring's "RESOLVED DISCREPANCY" note.
 async def test_double_schema_error_is_terminal_schema_error_not_api_error():
     """CPO arbitration (2026-09-13) on PRD 4's internal contradiction: the persisted
     terminal status must distinguish a malformed/validation failure (schema_error)
     from an API/refusal failure (api_error). A reviewer failing Pydantic/JSON
     validation on BOTH attempts is unambiguously a schema_error case — no API
-    component — so the terminal reviewer_log row must read schema_error. Today
-    _run_reviewer_with_timeout writes api_error on any double failure, collapsing the
-    distinction PRD 11 (credential-vs-prompt alert) and PRD 7 (eval queries) depend on."""
+    component — so the terminal reviewer_log row must read schema_error."""
     reviewer = _ScriptedReviewer([
         _result(ReviewerStatus.schema_error, error_detail="attempt 1: bad enum"),
         _result(ReviewerStatus.schema_error, error_detail="attempt 2: missing field"),
@@ -398,9 +400,14 @@ async def test_context_reviewer_both_attempts_fail_marks_terminal_with_both_reas
     both failure reasons must be recorded, not just the last one, and
     `context_approved` must be False so the submission doesn't silently
     proceed past a gate that never actually ran to completion."""
+    # Both attempts are api_error so the terminal-status assertion is unambiguous
+    # under the CPO's 2026-09-13 schema_error/api_error distinction (final
+    # attempt's failure type wins). The malformed-output terminal case is pinned
+    # separately in test_context_reviewer_double_schema_error_is_terminal_schema_error_not_api_error.
+    # This test's own invariant is that BOTH failure reasons survive in error_detail.
     reviewer = _ScriptedContextReviewer([
         _context_error(ContextStatus.api_error, "first call: 503"),
-        _context_error(ContextStatus.schema_error, "second call: bad enum"),
+        _context_error(ContextStatus.api_error, "second call: 502"),
     ])
 
     result = await dispatcher_mod._run_context_reviewer_with_timeout(
@@ -411,4 +418,26 @@ async def test_context_reviewer_both_attempts_fail_marks_terminal_with_both_reas
     assert result.status == ContextStatus.api_error
     assert result.context_approved is False
     assert "first call: 503" in result.error_detail
-    assert "second call: bad enum" in result.error_detail
+    assert "second call: 502" in result.error_detail
+
+
+# Regression test for the fix landed in PR #238 (issue #211) — the context-reviewer
+# twin of test_double_schema_error_is_terminal_schema_error_not_api_error. See the
+# module docstring's "RESOLVED DISCREPANCY" note.
+async def test_context_reviewer_double_schema_error_is_terminal_schema_error_not_api_error():
+    """CPO arbitration (2026-09-13) on PRD 4's internal contradiction, applied to the
+    context reviewer via PRD 4a's cross-reference: a context reviewer failing
+    Pydantic/JSON validation on BOTH attempts is unambiguously a schema_error case,
+    so the terminal context_log row must read schema_error, not api_error."""
+    reviewer = _ScriptedContextReviewer([
+        _context_error(ContextStatus.schema_error, "attempt 1: bad enum"),
+        _context_error(ContextStatus.schema_error, "attempt 2: missing field"),
+    ])
+
+    result = await dispatcher_mod._run_context_reviewer_with_timeout(
+        reviewer, _context_input(), timeout_s=5
+    )
+
+    assert reviewer.calls == 2
+    assert result.status == ContextStatus.schema_error
+    assert result.context_approved is False
