@@ -54,6 +54,10 @@ import pytest
 from app.db.repos.rate_limits import check_and_increment, get_status
 from tests.conftest import pool_or_skip
 
+# Behavior under test lives in Postgres's own SQL evaluation, so it runs against a
+# real database (circuit-ci in CI, issue #70), not a mock. See conftest.pool_or_skip.
+pytestmark = pytest.mark.db
+
 
 async def _seed(pool, user_id, *, daily_limit=10, daily_used=0, last_reset: date | None = None):
     await pool.execute(

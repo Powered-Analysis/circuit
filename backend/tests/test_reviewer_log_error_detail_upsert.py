@@ -68,6 +68,10 @@ from app.db.repos.reviewer_log import write_reviewer_log
 from app.models.output import ReviewerCategory, ReviewerResult, ReviewerStatus
 from tests.conftest import pool_or_skip
 
+# Behavior under test lives in Postgres's own SQL evaluation, so it runs against a
+# real database (circuit-ci in CI, issue #70), not a mock. See conftest.pool_or_skip.
+pytestmark = pytest.mark.db
+
 
 def _result(status: ReviewerStatus, error_detail: str | None) -> ReviewerResult:
     now = datetime.now(timezone.utc)
