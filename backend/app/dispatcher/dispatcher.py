@@ -25,7 +25,7 @@ from app.db.repos.critique_log import create_critique_log, fail_critique_log, fi
 from app.db.repos.rate_limits import check_and_increment, get_status
 from app.db.repos.reviewer_log import write_reviewer_log
 from app.db.repos.submission_attachments import record_attachment
-from app.db.repos.submissions import create_submission
+from app.db.repos.submissions import create_submission, mark_gate1_rejected
 from app.dispatcher.aggregator import assemble_report
 from app.dispatcher.session_store import SessionState, session_store
 from app.models.input import (
@@ -339,6 +339,7 @@ async def dispatch(
     await _persist_attachments(pool, inp, gate1_ok=ok)
 
     if not ok:
+        await mark_gate1_rejected(pool, inp.request_id, rejection_type, rejection_message)
         yield _sse("error", {"code": rejection_type, "message": rejection_message})
         return
 
