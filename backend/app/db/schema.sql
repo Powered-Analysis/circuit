@@ -93,6 +93,9 @@ CREATE TABLE IF NOT EXISTS submissions (
     submission_validated BOOLEAN NOT NULL DEFAULT FALSE,
     rejection_type       TEXT,
     rejection_message    TEXT,
+    -- Authoritative value is written by create_submission from
+    -- settings.reviewer_model (#88); this DEFAULT is only a fallback for a
+    -- direct INSERT that omits the column.
     model_version        TEXT NOT NULL DEFAULT 'claude-opus-4-8',
     capture_source       TEXT NOT NULL DEFAULT 'web_form',
     harness_run_id       TEXT,
