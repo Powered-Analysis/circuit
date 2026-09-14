@@ -50,6 +50,16 @@ OUTPUT_SCHEMA: dict = {
     "additionalProperties": False,
 }
 
+# Canonical Markdown convention for each reviewer's category-specific domain body (the string appended
+# after common_preamble() in measurement.py / dgp.py / causality.py / missing_data.py /
+# size_and_variance.py / outliers.py / data_visualization.py — settled per Nicky's review on #233):
+# the domain header (e.g. "## Your Review Domain: X" or "## Your Task") is the only `##`; every
+# structural section beneath it (Scope, Defining Good X, Review Instructions, Scope Boundaries, Not
+# Fixable, etc.) is `###`, in Title Case — never `##` and never sentence case. Unordered lists use `*`,
+# never `-`. A numbered major subsection inside a section (e.g. each check inside Review Instructions) is
+# a bold paragraph with the number baked in (`**1. Title**`) followed by a blank line and flat `*`
+# bullets — not a heading, and not literal ordered-list markdown for the item itself.
+
 # Prepended to all seven critique reviewers (PRD 5 §Technical Considerations asks for a shared prompt
 # header; PRD 6 reuses it). `{reviewer}` is filled per reviewer via common_preamble(). Editing this
 # constant re-hashes all seven prompt_hash values automatically — same self-versioning property as the

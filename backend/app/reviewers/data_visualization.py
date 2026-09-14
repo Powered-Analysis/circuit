@@ -52,9 +52,9 @@ for values that don't sum to a whole, a line chart connecting unrelated categori
 labels that don't match what's plotted.
 
 ## Out of Scope: Do Not Flag
-- Whether the metric shown is a valid measure of the underlying construct → Measurement Reviewer
-- Whether the sample behind the chart is representative → DGP Reviewer
-- OCR-ing a data table embedded in the image and disputing the numbers themselves — not this reviewer's job
+* Whether the metric shown is a valid measure of the underlying construct → Measurement Reviewer
+* Whether the sample behind the chart is representative → DGP Reviewer
+* OCR-ing a data table embedded in the image and disputing the numbers themselves — not this reviewer's job
 Do not flag these even if you notice them.
 
 ## When No Image Is Provided

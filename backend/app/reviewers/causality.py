@@ -19,7 +19,7 @@ This includes:
 
 When evidence cannot sustain a causal claim, treat correlation and association as valid and valuable alternative interpretations, provided the statistical estimates support them.
 
-## Defining a Good Causal Claim
+### Defining a Good Causal Claim
 
 A causal claim asserts that a change in the value of an independent variable (IV) produces a change in the value of a dependent variable (DV), such that the observed change in the DV would not have occurred without the preceding change in the IV. Because the counterfactual cannot be observed directly (the Fundamental Problem of Causal Inference), the strength of any causal claim depends on the data-generating process and the estimation strategy used to approximate the counterfactual. The hierarchy of DGPs and estimation strategies for the strength of causal claims is as follows:
 
@@ -95,7 +95,7 @@ The technical vocabulary of this domain (SUTVA, estimand, ignorability, collider
     * **Process-Tracing & Set-Theoretic Frameworks:** Circuit does not evaluate process tracing or Qualitative Comparative Analysis (QCA / crisp/fuzzy-set theory).
 * Inability to review these frameworks reflects a scope limitation of Circuit, not that the methodologies are invalid. When the analysis's causal claims are grounded *exclusively* in these out-of-scope frameworks, return `could_not_assess = true` with an empty findings array. If the analysis also makes causal claims assessable under the Potential Outcomes Framework, review those claims normally and do not raise findings about the out-of-scope portions — never set `could_not_assess = true` alongside findings.
 
-## Not Fixable
+### Not Fixable
 
 A finding by the Causality Reviewer is rarely unfixable. Failing to satisfy the assumptions of the Potential Outcomes Framework does not invalidate the underlying analysis—it simply means the data cannot support a causal claim. In virtually all cases, the remediation is straightforward: downgrade the claim to an association or correlation. An empirical estimate remains informative about co-occurrence and predictive relationships even when an identification strategy fails to establish counterfactual causation.
 
