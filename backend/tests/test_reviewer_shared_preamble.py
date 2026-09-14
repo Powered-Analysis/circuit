@@ -157,9 +157,10 @@ def test_reviewer_never_lists_itself_as_an_out_of_scope_cross_reference(category
 def test_computation_native_reviewers_carry_limitation_aware_footer(category):
     """PRD 6's four computation-native reviewers can't see the raw dataset and must
     disclose that limitation per finding (CLAUDE.md: '_LIMITATION_AWARE_FOOTER —
-    appended only to the four PRD 6 ... reviewers')."""
+    appended only to the four PRD 6 ... reviewers'). The footer's heading is
+    'No Access to Raw Data' since Nicky's canonical prompt rewrite (4fb601a)."""
     prompt = _REGISTRY[category].system_prompt
-    assert "Limitation-Aware Framing" in prompt
+    assert "## No Access to Raw Data" in prompt
 
 
 @pytest.mark.parametrize("category", sorted(_PROSE_NATIVE, key=str))
@@ -167,7 +168,7 @@ def test_prose_native_reviewers_omit_limitation_aware_footer(category):
     """PRD 5's tl;dr: prose-native reviewers 'ship as full-confidence findings,
     without the limitation framing PRD 6's computation-native reviewers carry.'"""
     prompt = _REGISTRY[category].system_prompt
-    assert "Limitation-Aware Framing" not in prompt
+    assert "## No Access to Raw Data" not in prompt
 
 
 def test_only_data_visualization_reviewer_is_multimodal():
