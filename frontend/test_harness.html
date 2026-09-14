@@ -34,6 +34,7 @@
     .verdict.good_to_go { color: #22c55e; }
     .verdict.needs_revision { color: #f59e0b; }
     .verdict.walk_away { color: #ef4444; }
+    #verdict-caveat { display: none; font-size: 12px; color: #f59e0b; font-weight: bold; margin-bottom: 14px; }
     .finding {
       background: #1a1a1a; border: 1px solid #333; border-radius: 4px;
       padding: 12px; margin-bottom: 10px;
@@ -90,6 +91,7 @@
     <h2 style="margin-bottom:8px">Report</h2>
     <div id="verdict-display" class="verdict"></div>
     <div id="meta-display" style="font-size:12px; color:#888; margin-bottom:14px"></div>
+    <div id="verdict-caveat"></div>
     <div id="findings-display"></div>
   </section>
 
@@ -220,6 +222,19 @@
       el.className = `verdict ${v}`;
       document.getElementById('meta-display').textContent =
         `${data.finding_count} finding(s) · highest severity: ${data.highest_severity || 'none'}`;
+
+      // A lost reviewer lane can flip the verdict (issue #253) — call it out next to
+      // the verdict itself, not only in the dim "Unavailable" line under findings.
+      const caveatEl = document.getElementById('verdict-caveat');
+      const unavailable = data.unavailable_categories || [];
+      if (unavailable.length) {
+        const n = unavailable.length;
+        const names = unavailable.map(u => u.category.replace(/_/g, ' ')).join(', ');
+        caveatEl.textContent = `⚠ ${n} of 7 review categor${n === 1 ? 'y' : 'ies'} could not be completed (${names}) — this verdict may not reflect those areas.`;
+        caveatEl.style.display = 'block';
+      } else {
+        caveatEl.style.display = 'none';
+      }
 
       const container = document.getElementById('findings-display');
       container.innerHTML = '';
