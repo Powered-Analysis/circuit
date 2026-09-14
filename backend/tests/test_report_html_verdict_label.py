@@ -77,6 +77,6 @@ def test_rendered_html_shows_display_label_not_raw_wire_enum(verdict, display_la
     assert verdict.value not in html_out, (
         f"rendered report HTML leaks the raw wire enum {verdict.value!r} instead "
         f"of translating it to its PRD 3 display label {display_label!r} — this is "
-        f"issue #156's exact discrepancy: report_html.py:100 renders "
+        f"issue #156's exact discrepancy: report_html renders "
         f"`report.verdict.value` directly with no wire-enum -> display-label map"
     )

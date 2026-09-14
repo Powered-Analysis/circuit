@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import logging
 
+import pytest
+
 from app.log_redaction import RedactQueryTokenFilter, install_access_log_redaction
 
 
@@ -88,22 +90,30 @@ def test_redacts_token_when_it_is_not_the_first_query_param():
     assert path_arg == "/api/sessions/abc123/stream?foo=bar&access_token=[REDACTED]"
 
 
-def test_leaves_other_tuple_elements_untouched():
-    """Redaction must be scoped to the string(s) that actually carry a query
-    string, not blanket-applied across every positional arg (method, HTTP
-    version, status code, etc.)."""
-    record = _record(
-        "127.0.0.1:0",
-        "GET",
-        "/api/sessions/abc123/stream?access_token=SECRET789",
-        "1.1",
-        200,
+@pytest.mark.parametrize("args", [
+    ("127.0.0.1:0", "GET", "/api/sessions/abc123/stream?access_token=SECRET789", "1.1", 200),
+    None,
+    {"key": "access_token=SECRET"},
+    "access_token=SECRET",
+], ids=["tuple-other-args", "none", "mapping", "bare-string"])
+def test_non_path_args_pass_through_untouched(args):
+    """Redaction is scoped to the query-string arg only: it must never corrupt the
+    other positional args (client, method, HTTP version, status), and must degrade
+    safely -- no crash, no dropped record -- when a logger passes a non-tuple args
+    shape (None / mapping / bare string) instead of uvicorn's positional tuple."""
+    record = logging.LogRecord(
+        name="uvicorn.access", level=logging.INFO, pathname=__file__,
+        lineno=1, msg="plain message", args=(), exc_info=None,
     )
-    RedactQueryTokenFilter().filter(record)
-    assert record.args[0] == "127.0.0.1:0"
-    assert record.args[1] == "GET"
-    assert record.args[3] == "1.1"
-    assert record.args[4] == 200
+    record.args = args
+    assert RedactQueryTokenFilter().filter(record) is True
+    if isinstance(args, tuple):
+        assert record.args[0] == "127.0.0.1:0"
+        assert record.args[1] == "GET"
+        assert record.args[3] == "1.1"
+        assert record.args[4] == 200
+    else:
+        assert record.args == args
 
 
 def test_request_lines_without_a_token_are_unmodified():
@@ -125,32 +135,6 @@ def test_filter_never_drops_the_log_record():
         200,
     )
     assert RedactQueryTokenFilter().filter(record) is True
-
-
-def test_non_tuple_args_are_left_alone_and_still_pass():
-    """Uvicorn's access logger always formats from a positional args tuple,
-    but the filter must degrade safely (no crash, no record drop) if some
-    other logger using this same filter passes dict-style or no args.
-
-    Builds each record with a safe empty-tuple `args`, then overwrites
-    `record.args` directly afterward — constructing `logging.LogRecord`
-    itself with a bare Mapping/str `args` triggers stdlib's own "mapping
-    passed as sole argument" formatting path (`LogRecord.__init__`), which
-    is unrelated to the filter behavior under test here.
-    """
-    for args in (None, {"key": "access_token=SECRET"}, "access_token=SECRET"):
-        record = logging.LogRecord(
-            name="uvicorn.access",
-            level=logging.INFO,
-            pathname=__file__,
-            lineno=1,
-            msg="plain message",
-            args=(),
-            exc_info=None,
-        )
-        record.args = args
-        assert RedactQueryTokenFilter().filter(record) is True
-        assert record.args == args
 
 
 def test_install_attaches_filter_to_the_uvicorn_access_logger():

@@ -67,14 +67,6 @@ _PRD3_CATEGORIES = [
     ("data_visualization", "Data Visualization"),
 ]
 
-# Issue #87's rename table: old internal category -> new one.
-_RETIRED_CATEGORY_VALUES = {
-    "selection_bias",
-    "correlation_causation",
-    "small_sample_high_variance",
-}
-
-
 def test_reviewer_category_wire_values_match_prd3_exactly():
     """PRD 3: the stored/wire enum values are exactly `measurement`, `dgp`,
     `causality`, `size_and_variance`, `missing_data`, `outliers`,
@@ -85,18 +77,6 @@ def test_reviewer_category_wire_values_match_prd3_exactly():
         f"ReviewerCategory wire values {sorted(actual)} do not match PRD 3's "
         f"canonical 7-category list {sorted(expected)}"
     )
-
-
-def test_retired_pre_rename_category_values_are_gone():
-    """Issue #87's rename table retires `selection_bias`,
-    `correlation_causation`, and `small_sample_high_variance` in favor of
-    `dgp`, `causality`, `size_and_variance`. A rename that added the new
-    values as aliases without removing the old ones would still pass a
-    naive 'new values are present' check, so this asserts their absence
-    directly."""
-    actual = {member.value for member in ReviewerCategory}
-    leaked = actual & _RETIRED_CATEGORY_VALUES
-    assert not leaked, f"pre-rename category values are still present: {leaked}"
 
 
 @pytest.mark.parametrize("value,expected_label", _PRD3_CATEGORIES, ids=[v for v, _ in _PRD3_CATEGORIES])

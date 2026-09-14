@@ -53,15 +53,6 @@ def test_verdict_good_to_go_member_wire_value_is_good_to_go():
     )
 
 
-def test_verdict_json_serialization_emits_good_to_go():
-    """Any consumer that round-trips `Verdict.good_to_go` through Pydantic's
-    `str, Enum` JSON encoding (the SSE `report` event, `critique_log.verdict`
-    writes, the persisted report HTML) must see the literal string
-    `good_to_go` on the wire, per Nicky's PR #155 ruling."""
-    payload = json.loads(json.dumps({"verdict": Verdict.good_to_go.value}))
-    assert payload["verdict"] == "good_to_go"
-
-
 def test_schema_sql_verdict_enum_declares_good_to_go():
     """`schema.sql`'s `verdict_enum` must declare `good_to_go` (not
     `usable`), independent of whatever `output.py` currently says (a
