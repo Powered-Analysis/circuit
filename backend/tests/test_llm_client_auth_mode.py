@@ -100,6 +100,33 @@ def test_wif_configured_false_when_env_var_present_but_empty_string(monkeypatch)
 # ── build_anthropic_client() ─────────────────────────────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def _fresh_client_cache():
+    """build_anthropic_client() memoises one client per process (circuit#252);
+    each test here starts from an empty cache so the constructor assertions
+    below see exactly the call their auth-mode setup provokes."""
+    llm_client.reset_anthropic_client()
+    yield
+    llm_client.reset_anthropic_client()
+
+
+def test_build_anthropic_client_returns_one_shared_instance_per_process(monkeypatch):
+    """circuit#252: in WIF mode the SDK's federation token cache lives on the
+    client instance and Anthropic rejects a re-presented Fly identity token,
+    so a client per reviewer per request meant seven of every eight token
+    exchanges failed with 401. Repeat calls must hand back the same client so
+    the process exchanges once per token window."""
+    monkeypatch.setattr(llm_client.settings, "anthropic_api_key", "")
+    _set_wif_env(monkeypatch)
+
+    with patch.object(llm_client.anthropic, "AsyncAnthropic", MagicMock()) as mock_ctor:
+        first = llm_client.build_anthropic_client()
+        second = llm_client.build_anthropic_client()
+
+    assert first is second
+    mock_ctor.assert_called_once_with()
+
+
 def test_build_anthropic_client_omits_api_key_kwarg_entirely_when_wif_configured(monkeypatch):
     """The exact hazard the docstring names: passing api_key= at all -- even
     None or "" -- would outrank/shadow WIF in the SDK's own precedence, so

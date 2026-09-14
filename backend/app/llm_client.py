@@ -8,6 +8,9 @@ Two supported modes (see docs/engineering/deploy-runbook.md):
   env vars the SDK auto-detects. The client is built with NO arguments so the SDK
   picks up federation. Passing api_key= here — even an empty string — would
   outrank and silently shadow WIF, so we must not.
+
+The process holds exactly one client, handed out by `build_anthropic_client()`.
+That is load-bearing in WIF mode, not an optimisation — see its docstring.
 """
 from __future__ import annotations
 
@@ -71,10 +74,38 @@ def check_auth_config() -> None:
         )
 
 
+_client: anthropic.AsyncAnthropic | None = None
+
+
 def build_anthropic_client() -> anthropic.AsyncAnthropic:
-    """Build the AsyncAnthropic client for the active auth mode."""
+    """Return the process-wide AsyncAnthropic client, constructing it on first call.
+
+    One client per process is required in WIF mode. The SDK keeps its federation
+    token cache *per client instance*, and Anthropic treats each Fly identity
+    token as single-use (app/fly_oidc.py: a re-presented `jti` is rejected), so
+    building a client per reviewer per request — as the context reviewer, the
+    seven critique reviewers and the chat agent each did — meant every review
+    exchanged the same consumed token eight times: the first exchange succeeded
+    and the other seven failed with HTTP 401, so no review could ever complete on
+    staging (circuit#252). A single shared client exchanges once per token
+    window, and the SDK's own refresh picks up the JWT the refresher rotates in.
+    """
+    global _client
+    if _client is None:
+        _client = _construct_client()
+    return _client
+
+
+def _construct_client() -> anthropic.AsyncAnthropic:
     check_auth_config()
     if wif_configured():
         # No api_key=, or it would shadow federation.
         return anthropic.AsyncAnthropic()
     return anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+
+
+def reset_anthropic_client() -> None:
+    """Drop the cached client. For tests that change the auth mode between cases;
+    production never calls this."""
+    global _client
+    _client = None
