@@ -49,7 +49,7 @@ DO $$ BEGIN CREATE TYPE chat_role AS ENUM (
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN CREATE TYPE feedback_target AS ENUM (
-    'finding', 'chat_message'
+    'finding'
 ); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN CREATE TYPE vote_enum AS ENUM (
@@ -216,10 +216,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_finding_feedback
     ON user_feedback (request_id, reviewer_category, finding_index)
     WHERE target_type = 'finding';
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_feedback
-    ON user_feedback (chat_log_id)
-    WHERE target_type = 'chat_message';
-
 -- ── Additive migrations (safe to re-run against an already-created database) ──
 -- app_version / prompt_hash: repo + prompt version tracking for a given run (PRD 9 addendum).
 
@@ -317,3 +313,31 @@ ALTER TYPE context_status ADD VALUE IF NOT EXISTS 'extraction_error';
 -- is an audit-only parallel (PRD 4b — context_log is a write-only record in v1).
 ALTER TABLE reviewer_log ADD COLUMN IF NOT EXISTS thinking_summary TEXT;
 ALTER TABLE context_log  ADD COLUMN IF NOT EXISTS thinking_summary TEXT;
+
+-- feedback_target: drop the 'chat_message' value (Nicky's PR #231 review — no
+-- deployed database has ever written a chat_message row, per PRD 9 line 186, so
+-- the additive-only policy's risk rationale ("defensive on production
+-- databases") doesn't apply and a reductive change is safe here). Postgres has
+-- no ALTER TYPE ... DROP VALUE, so the type is rebuilt without the value. Both
+-- partial indexes on the column are dropped first — Postgres can't validate an
+-- index predicate against the column's in-flight type change — and
+-- uq_finding_feedback is recreated after; uq_chat_feedback is not, since it
+-- filtered on the value being removed. chat_log_id stays — Nicky's comment
+-- scoped this to the enum value, not the column.
+DO $$ BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'feedback_target' AND e.enumlabel = 'chat_message'
+    ) THEN
+        DROP INDEX IF EXISTS uq_chat_feedback;
+        DROP INDEX IF EXISTS uq_finding_feedback;
+        ALTER TABLE user_feedback ALTER COLUMN target_type TYPE TEXT USING target_type::TEXT;
+        DROP TYPE feedback_target;
+        CREATE TYPE feedback_target AS ENUM ('finding');
+        ALTER TABLE user_feedback
+            ALTER COLUMN target_type TYPE feedback_target USING target_type::feedback_target;
+        CREATE UNIQUE INDEX uq_finding_feedback
+            ON user_feedback (request_id, reviewer_category, finding_index)
+            WHERE target_type = 'finding';
+    END IF;
+END $$;

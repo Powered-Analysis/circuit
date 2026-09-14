@@ -29,21 +29,3 @@ async def write_chat_turn(
             cache_read_tokens, cache_write_tokens, prompt_hash,
         )
     return row_id
-
-
-async def get_chat_message_owner(pool: asyncpg.Pool, chat_log_id: UUID) -> asyncpg.Record | None:
-    """Resolves a chat turn's owning submission + user via its own FK, so chat
-    feedback ownership is derived from `chat_log_id` itself rather than trusted
-    from a client-supplied request_id (which could name a different submission
-    the caller happens to own). Returns None if no such turn exists.
-    """
-    async with pool.acquire() as conn:
-        return await conn.fetchrow(
-            """
-            SELECT chat_log.request_id, submissions.user_id
-            FROM chat_log
-            JOIN submissions ON submissions.request_id = chat_log.request_id
-            WHERE chat_log.id = $1
-            """,
-            chat_log_id,
-        )
