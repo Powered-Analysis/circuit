@@ -28,7 +28,7 @@ async def _run(older_than_days: int) -> None:
             f"{result.submissions_in_scope} submission(s) in scope, "
             f"{result.attachments_scrubbed} attachment(s) scrubbed, "
             f"{result.reviewer_rows_scrubbed} reviewer_log row(s) scrubbed, "
-            f"{result.chat_messages_deleted} chat message(s) deleted, "
+            f"{result.chat_messages_scrubbed} chat message(s) scrubbed, "
             f"{result.storage_failures} Storage failure(s)."
         )
     finally:

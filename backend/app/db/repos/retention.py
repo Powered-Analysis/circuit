@@ -1,15 +1,18 @@
 """Queries backing the 90-day retention scrub, `scrub_expired_submissions`
 (PRD 9 §Data Retention).
 
-Per-table action mirrors the PRD's scrub mapping exactly: `critique_log`,
-`user_feedback`, and `prompts` are untouched (indefinitely-retained class-3
-summary data), and the report HTML in Storage is untouched too (removed only
-by full data/account deletion — see app/data_deletion.py, a distinct,
-user-triggered path this scrub never runs). Everything here keys off
-`submissions.submitted_at < cutoff`, so a submission crosses into scope the
-day it turns `older_than_days` old, and the scrub is safe to re-run daily —
-nulling an already-null column or deleting an already-deleted row is a no-op,
-not an error.
+Per-table action mirrors `reviewer_log`/`context_log`'s null-and-preserve
+pattern: null class-1 content, keep class-3 execution metadata intact.
+`chat_log` follows that same pattern here (Nicky, PR #230 review — supersedes
+PRD 9's original "delete chat_log rows outright" mapping; see the follow-up
+issue tracking the PRD 9 text update). `critique_log`, `user_feedback`, and
+`prompts` are untouched (indefinitely-retained class-3 summary data), and the
+report HTML in Storage is untouched too (removed only by full data/account
+deletion — see app/data_deletion.py, a distinct, user-triggered path this
+scrub never runs). Everything here keys off `submissions.submitted_at <
+cutoff`, so a submission crosses into scope the day it turns
+`older_than_days` old, and the scrub is safe to re-run daily — nulling an
+already-null column is a no-op, not an error.
 """
 from __future__ import annotations
 
@@ -43,11 +46,12 @@ async def list_expired_attachment_storage_keys(pool: asyncpg.Pool, cutoff: datet
 
 
 async def scrub_expired_content(pool: asyncpg.Pool, cutoff: datetime) -> tuple[int, int, int, int]:
-    """Nulls class-1 generated content past the retention window and deletes
-    expired chat turns.
+    """Nulls class-1 generated content past the retention window, including
+    chat turn content — the row and its class-3 metadata (turn_index, role,
+    cache token counts, created_at, prompt_hash) are preserved.
 
     Returns (submissions_in_scope, attachments_scrubbed, reviewer_rows_scrubbed,
-    chat_messages_deleted).
+    chat_messages_scrubbed).
     """
     async with pool.acquire() as conn:
         async with conn.transaction():
@@ -120,10 +124,12 @@ async def scrub_expired_content(pool: asyncpg.Pool, cutoff: datetime) -> tuple[i
 
             chat_status = await conn.execute(
                 """
-                DELETE FROM chat_log
-                USING submissions
+                UPDATE chat_log
+                SET content = NULL
+                FROM submissions
                 WHERE chat_log.request_id = submissions.request_id
                   AND submissions.submitted_at < $1
+                  AND chat_log.content IS NOT NULL
                 """,
                 cutoff,
             )

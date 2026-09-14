@@ -348,3 +348,11 @@ END $$;
 -- state. Dropping a constraint that's already dropped is a no-op, so this is safe
 -- to re-run.
 ALTER TABLE submission_attachments ALTER COLUMN original_filename DROP NOT NULL;
+
+-- chat_log.content: the retention scrub nulls chat message content in place rather
+-- than deleting the row (Nicky, PR #230 review — preserves turn_index/role/cache
+-- token counts/created_at as class-3 metadata, in line with reviewer_log/context_log's
+-- null-and-preserve pattern), so the insert-time NOT NULL constraint must be relaxed
+-- to allow that post-scrub state. Dropping a constraint that's already dropped is a
+-- no-op, so this is safe to re-run.
+ALTER TABLE chat_log ALTER COLUMN content DROP NOT NULL;

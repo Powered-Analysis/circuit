@@ -5,12 +5,14 @@ feedback Circuit generates about it..., and any follow-up chat messages for
 up to 90 days, after which this data is permanently deleted." This module is
 that promise's enforcement point. It permanently deletes/nulls the class-1
 content past the 90-day window (the submitted analysis, the generated
-critique, and chat), while preserving the class-3 non-identifying summary
-data (`critique_log`, `user_feedback`, `prompts` are exempt) and the class-2
-report HTML in Storage, which lives until the user deletes their data or
-account — a distinct, user-triggered path (`app/data_deletion.py`) this scrub
-never touches. See `app/db/repos/retention.py` for the exact per-table
-mapping.
+critique, and chat message content), while preserving the class-3
+non-identifying summary/metadata (`critique_log`, `user_feedback`, `prompts`
+are exempt outright; chat_log keeps its row and turn/role/cache-token/
+timestamp metadata, matching reviewer_log/context_log's null-and-preserve
+pattern) and the class-2 report HTML in Storage, which lives until the user
+deletes their data or account — a distinct, user-triggered path
+(`app/data_deletion.py`) this scrub never touches. See
+`app/db/repos/retention.py` for the exact per-table mapping.
 
 Scheduling: v1 runs a single, perpetually-running Fly Machine (fly.toml:
 `auto_stop_machines = off`, `min_machines_running = 1`), so `start()` below
@@ -42,7 +44,7 @@ class ScrubResult:
     submissions_in_scope: int
     attachments_scrubbed: int
     reviewer_rows_scrubbed: int
-    chat_messages_deleted: int
+    chat_messages_scrubbed: int
     storage_failures: int
 
 
@@ -71,7 +73,7 @@ async def scrub_expired_submissions(
                 "scrub_expired_submissions: failed to delete attachment (key=%s)", key
             )
 
-    submissions_in_scope, attachments_scrubbed, reviewer_rows_scrubbed, chat_messages_deleted = (
+    submissions_in_scope, attachments_scrubbed, reviewer_rows_scrubbed, chat_messages_scrubbed = (
         await scrub_expired_content(pool, cutoff)
     )
 
@@ -79,18 +81,18 @@ async def scrub_expired_submissions(
         submissions_in_scope=submissions_in_scope,
         attachments_scrubbed=attachments_scrubbed,
         reviewer_rows_scrubbed=reviewer_rows_scrubbed,
-        chat_messages_deleted=chat_messages_deleted,
+        chat_messages_scrubbed=chat_messages_scrubbed,
         storage_failures=storage_failures,
     )
     logger.info(
         "scrub_expired_submissions complete (cutoff=%s): submissions_in_scope=%d, "
-        "attachments_scrubbed=%d, reviewer_rows_scrubbed=%d, chat_messages_deleted=%d, "
+        "attachments_scrubbed=%d, reviewer_rows_scrubbed=%d, chat_messages_scrubbed=%d, "
         "storage_failures=%d",
         cutoff.isoformat(),
         result.submissions_in_scope,
         result.attachments_scrubbed,
         result.reviewer_rows_scrubbed,
-        result.chat_messages_deleted,
+        result.chat_messages_scrubbed,
         result.storage_failures,
     )
     return result
