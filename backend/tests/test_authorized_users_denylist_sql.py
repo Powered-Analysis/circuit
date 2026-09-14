@@ -45,6 +45,10 @@ import pytest
 from app.db.repos.authorized_users import check_active
 from tests.conftest import pool_or_skip
 
+# Behavior under test lives in Postgres's own SQL evaluation, so it runs against a
+# real database (circuit-ci in CI, issue #70), not a mock. See conftest.pool_or_skip.
+pytestmark = pytest.mark.db
+
 
 def _unique_email() -> str:
     return f"sdet-{uuid4()}@example.test"

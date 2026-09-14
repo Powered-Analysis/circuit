@@ -39,6 +39,12 @@ from pathlib import Path
 
 import pytest
 
+# These guards need a *local* superuser Postgres (throwaway createdb/dropdb via
+# passwordless sudo), which the managed circuit-ci project can't provide -- so unlike
+# the pool_or_skip suites they skip when no such local DB exists, even in the
+# circuit-ci-backed gate. Reworking them to run against a shared DB is a follow-up.
+pytestmark = pytest.mark.db
+
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
 _SCHEMA_SQL_RELATIVE = "app/db/schema.sql"
 

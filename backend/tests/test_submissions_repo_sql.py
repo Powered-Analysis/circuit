@@ -52,6 +52,10 @@ from app.db.repos.submissions import (
 from app.models.input import RawSubmissionInput
 from tests.conftest import pool_or_skip
 
+# Behavior under test lives in Postgres's own SQL evaluation, so it runs against a
+# real database (circuit-ci in CI, issue #70), not a mock. See conftest.pool_or_skip.
+pytestmark = pytest.mark.db
+
 
 def _input(**overrides) -> RawSubmissionInput:
     fields = dict(request_id=uuid4(), user_id=uuid4(), pasted_text="some analysis text")
