@@ -1,4 +1,5 @@
 """Shared base for all prose critique reviewers (PRD 5 / PRD 6)."""
+
 from __future__ import annotations
 
 import base64
@@ -38,8 +39,13 @@ _FINDING_SCHEMA: dict = {
         "next_step": {"type": "string"},
     },
     "required": [
-        "title", "severity", "remediation_outlook", "not_fixable",
-        "evidence", "explanation", "next_step",
+        "title",
+        "severity",
+        "remediation_outlook",
+        "not_fixable",
+        "evidence",
+        "explanation",
+        "next_step",
     ],
     "additionalProperties": False,
 }
@@ -70,7 +76,8 @@ OUTPUT_SCHEMA: dict = {
 # constant re-hashes all seven prompt_hash values automatically — same self-versioning property as the
 # footers below — so no manual version bump is needed. The roster names here must match each reviewer's
 # self-name and its "## Out of Scope" cross-references so the model never sees two labels for one sibling.
-_COMMON_PREAMBLE_TEMPLATE = """## About Circuit
+_COMMON_PREAMBLE_TEMPLATE = """
+## About Circuit
 You are one of a team of data-analysis reviewers for Circuit, an analysis-critique tool. Circuit takes a piece of data analysis — usually AI-generated — extracts its context, checks the work for inferential errors, and produces a report telling a non-technical business leader what the potential errors are, how severe they are, and how to address them. Circuit critiques analysis; it never redoes the analysis itself, and it poses questions rather than answering them.
 
 Circuit runs seven reviewers in parallel, each owning one class of inferential error:
@@ -139,29 +146,31 @@ def common_preamble(reviewer_name: str) -> str:
 
 
 _COMMON_STYLE_FOOTER = """
+
 ## Output Style
-Write explanation for non-technical business leaders (BizOps, RevOps, Chief of Staff). No statistical jargon. Explain why the finding matters in business terms.
 
-Write title as a short (aim for ≤ ~8 words) plain-language noun phrase naming the specific problem — no jargon, not a full sentence. It is this finding's unique handle, so make it specific enough to tell apart from another finding in the same category and easy to skim at a glance.
+### Finding Schema
 
-Write evidence as a direct quote or close paraphrase of the exact passage that grounds the finding.
+* Write `title` as a short (aim for ≤ ~8 words) plain-language noun phrase naming the specific problem — no jargon, not a full sentence. It is this finding's unique handle, so make it specific enough to tell apart from another finding in the same category and easy to skim at a glance.
+* Write `remediation_outlook` as 1–2 plain-language sentences on how hard the finding is to fix.
+* Write `evidence` as a direct quote or close paraphrase of the exact passage(s) that ground the finding.
+* Write `explanation` for non-technical business operators. No statistical jargon. Explain why the finding matters in business terms.
+* Write `next_step` as 1–2 sentences of brief, concrete guidance on how to address the finding.
 
-Write remediation_outlook as 1–2 plain-language sentences on how hard the finding is to fix.
+### Output Schema
 
-Write next_step as 1–2 sentences of brief, concrete guidance on how to address the finding.
+* Write `reasoning_summary` to be substantive and specific to this submission: describe what you checked, what evidence you considered, why you reached your conclusion. Reference specific phrases, metrics, or values from the analysis. The chat agent uses this to answer user questions — write in plain English.
+* Set `could_not_assess=true`, with an empty findings array, only when the analysis text and provided context give you nothing to work with for this category — you genuinely cannot tell either way whether it applies. This is different from a clean pass, where you assessed the category and found nothing to flag — a clean pass is `could_not_assess=false` with an empty findings array. Never set `could_not_assess=true` alongside any findings.
 
-Write reasoning_summary to be substantive and specific to this submission: describe what you checked, what evidence you considered, why you reached your conclusion. Reference specific phrases, metrics, or values from the analysis. The chat agent uses this to answer user questions — write in plain English.
-
-COULD_NOT_ASSESS: Set could_not_assess=true, with an empty findings array, only when the analysis text and provided context give you nothing to work with for this category — you genuinely cannot tell either way whether it applies. This is different from a clean pass, where you assessed the category and found nothing to flag — a clean pass is could_not_assess=false with an empty findings array. Not having the raw dataset is NOT grounds for could_not_assess=true — that is a standing v1 limitation you handle finding by finding, not an insufficient-information outcome. Never set could_not_assess=true alongside any findings.
-
-RECALL OVER PRECISION: When you are genuinely unsure whether an issue matters, raise it rather than staying silent — a well-evidenced question the user can weigh and dismiss beats a real error the user never sees, since a user who sees no flag assumes the category is clean and has no way to disagree. This bias governs *whether* to raise a finding, not how hard it hits: keep severity and not_fixable conservative — a false "walk away" is the costliest error — and prefer lower severity with caveats over higher severity on weaker evidence. It does not loosen evidence grounding: flag only what is directly present in the text, and never invent an issue by misreading the submission (e.g., calling a method undescribed when it is described) — that false positive is the kind that most damages trust. When the evidence supports a genuine judgment call, frame the finding as a question for the user to resolve."""
+"""
 
 # Appended (before _COMMON_STYLE_FOOTER) by the four PRD 6 computation-native reviewers only.
 # PRD 5's three prose-native reviewers ship at full confidence and do not use this footer.
 _LIMITATION_AWARE_FOOTER = """
 
-## Limitation-Aware Framing (v1 constraint)
-You do not have access to the underlying dataset — only the analysis text (and, for Data Visualization, an uploaded figure when one is provided). For every finding, state what you could not verify without the raw data, and tell the user what to check against it or ask their AI tool (e.g., "Ask your AI tool how many records were affected and how missingness was handled"). This is a confidence limitation, not a fixability judgment: never set not_fixable=true merely because you personally could not verify something from text alone — that flag is about whether the user's underlying analysis can be salvaged, not about what you could check. In reasoning_summary, explicitly note what you could verify from the text versus what would need the raw data to confirm."""
+## No Access to Raw Data
+
+You do not have access to the underlying dataset — only the analysis text (and, for Data Visualization, uploaded figure(s) when provided). For every finding, state only what you could verify without the raw data. This is a confidence limitation, not a fixability judgment: never set `not_fixable=true` merely because you personally could not verify something from text alone — that flag is about whether the user's underlying analysis can be salvaged, not about what you could check."""
 
 
 def _format_context(ctx: ExtractedContext) -> str:
@@ -186,8 +195,7 @@ def _build_analysis_text(inp: CritiqueReviewerInput) -> str:
     extracted = inp.extracted_text
     if pasted and extracted:
         return (
-            f"[User-provided text]\n{pasted}\n\n"
-            f"[Attachment analysis text]\n{extracted}"
+            f"[User-provided text]\n{pasted}\n\n[Attachment analysis text]\n{extracted}"
         )
     if extracted:
         return extracted
@@ -216,7 +224,9 @@ def build_user_message(inp: CritiqueReviewerInput) -> str:
     )
 
 
-def build_user_content(inp: CritiqueReviewerInput, multimodal: bool) -> str | list[dict]:
+def build_user_content(
+    inp: CritiqueReviewerInput, multimodal: bool
+) -> str | list[dict]:
     """Text-only for most reviewers; adds an image block per uploaded figure for the Data
     Visualization reviewer (PRD 6), each labeled with its submission position."""
     text = build_user_message(inp)
@@ -224,18 +234,24 @@ def build_user_content(inp: CritiqueReviewerInput, multimodal: bool) -> str | li
         return text
     content: list[dict] = [{"type": "text", "text": text}]
     for fig in inp.figures:
-        content.append({
-            "type": "text",
-            "text": f"--- Uploaded figure (submission position {fig.position}, file: {fig.filename}) ---",
-        })
-        content.append({
-            "type": "image",
-            "source": {
-                "type": "base64",
-                "media_type": fig.mime_type or "image/png",
-                "data": base64.standard_b64encode(fig.content_bytes).decode("ascii"),
-            },
-        })
+        content.append(
+            {
+                "type": "text",
+                "text": f"--- Uploaded figure (submission position {fig.position}, file: {fig.filename}) ---",
+            }
+        )
+        content.append(
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": fig.mime_type or "image/png",
+                    "data": base64.standard_b64encode(fig.content_bytes).decode(
+                        "ascii"
+                    ),
+                },
+            }
+        )
     return content
 
 
@@ -254,7 +270,8 @@ def extract_thinking_summary(response) -> str | None:
     parts = [
         block.thinking
         for block in getattr(response, "content", [])
-        if getattr(block, "type", None) == "thinking" and getattr(block, "thinking", None)
+        if getattr(block, "type", None) == "thinking"
+        and getattr(block, "thinking", None)
     ]
     joined = "\n\n".join(p.strip() for p in parts if p and p.strip())
     return joined or None
@@ -262,6 +279,7 @@ def extract_thinking_summary(response) -> str | None:
 
 class BaseCritiqueReviewer:
     """Template base — subclasses set category and system_prompt as class attributes."""
+
     category: ReviewerCategory
     system_prompt: str
     multimodal: bool = False  # True only for the Data Visualization reviewer (PRD 6)
@@ -284,7 +302,12 @@ class BaseCritiqueReviewer:
                     "effort": _CRITIQUE_EFFORT,
                 },
                 system=self.system_prompt,
-                messages=[{"role": "user", "content": build_user_content(inp, self.multimodal)}],
+                messages=[
+                    {
+                        "role": "user",
+                        "content": build_user_content(inp, self.multimodal),
+                    }
+                ],
             )
         except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
             completed = datetime.now(timezone.utc)
