@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { useAuth } from '../auth/AuthProvider'
+import { apiUrl, getAuthHeaders } from '../lib/api'
 import { RESUBMIT_LABEL } from '../report/constants'
 import { ReportView } from '../report/ReportView'
 import { PRIVACY_CONSENT_STORAGE_KEY } from './constants'
@@ -24,6 +25,19 @@ function readStoredConsent(userId: string | undefined): boolean {
   }
 }
 
+// Best-effort: this is the audit trail, not the gate. A failed request here
+// must not block the user from proceeding — they already saw and acknowledged
+// the disclosure in this session — and the write is idempotent (PRD 10 §134),
+// so the next acknowledgement (e.g. a later first session) simply retries it.
+async function recordConsentServerSide(): Promise<void> {
+  try {
+    const headers = await getAuthHeaders()
+    await fetch(apiUrl('/api/account/consent'), { method: 'POST', headers })
+  } catch {
+    // Network failure — nothing actionable for the user; see comment above.
+  }
+}
+
 /**
  * Orchestrates the single-page submission flow: form -> loading -> report,
  * plus first-session privacy gating.
@@ -36,9 +50,7 @@ export function SubmissionPage() {
 
   function acknowledgePrivacy() {
     setPrivacyAcknowledged(true)
-    // v1: the server-side `user_profiles.consent_granted` column defaults TRUE at
-    // profile creation (PRD 9's v1 design), so no explicit write-back is needed
-    // here; this key only drives the client-side first-session modal gating.
+    void recordConsentServerSide()
     try {
       window.localStorage.setItem(consentStorageKey(user?.id), 'true')
     } catch {
