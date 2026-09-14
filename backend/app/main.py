@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app import fly_oidc
+from app import fly_oidc, retention
 from app.api.account import router as account_router
 from app.api.feedback import router as feedback_router
 from app.api.rate_limit import router as rate_limit_router
@@ -43,17 +43,27 @@ async def lifespan(app: FastAPI):
     # app/log_redaction.py).
     install_access_log_redaction()
     # Warm the DB pool on startup
-    await get_pool()
+    pool = await get_pool()
     oidc_task = None
+    scrub_task = None
     try:
         # Keep the Fly OIDC identity token fresh for Anthropic WIF (no-op off Fly)
         oidc_task = await fly_oidc.start()
+        # Daily 90-day retention scrub (PRD 9 §Data Retention) — see app/retention.py
+        # for why an in-process loop is v1's scheduled invocation.
+        scrub_task = retention.start(pool)
         yield
     finally:
         if oidc_task is not None:
             oidc_task.cancel()
             try:
                 await oidc_task
+            except asyncio.CancelledError:
+                pass
+        if scrub_task is not None:
+            scrub_task.cancel()
+            try:
+                await scrub_task
             except asyncio.CancelledError:
                 pass
         await close_pool()

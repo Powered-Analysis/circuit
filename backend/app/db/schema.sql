@@ -341,3 +341,10 @@ DO $$ BEGIN
             WHERE target_type = 'finding';
     END IF;
 END $$;
+
+-- original_filename: the 90-day retention scrub (PRD 9 §Data Retention, issue #213)
+-- nulls this alongside storage_url — a user-chosen filename can itself be identifying
+-- — so the upload-time NOT NULL constraint must be relaxed to allow that post-scrub
+-- state. Dropping a constraint that's already dropped is a no-op, so this is safe
+-- to re-run.
+ALTER TABLE submission_attachments ALTER COLUMN original_filename DROP NOT NULL;
