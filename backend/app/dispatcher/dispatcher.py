@@ -359,8 +359,7 @@ async def dispatch(
                 "code": "rate_limited",
                 "message": (
                     f"You've reached your daily limit of {status.limit} critiques. "
-                    f"Your limit resets at midnight UTC (in {hours}h {minutes}m). "
-                    "For a higher limit, contact the operator."
+                    f"Your limit resets at midnight UTC (in {hours}h {minutes}m)."
                 ),
                 "limit": status.limit,
                 "used": status.used,
