@@ -10,11 +10,14 @@ self-serves the deletion here rather than an operator running it by hand via
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, Response
 
 from app.auth import AuthenticatedUser, require_user
 from app.data_deletion import delete_user_data
 from app.db.connection import get_pool
+from app.db.repos.user_profiles import record_consent
 
 router = APIRouter()
 
@@ -32,4 +35,22 @@ async def delete_my_data(user: AuthenticatedUser = Depends(require_user)) -> Res
     """
     pool = await get_pool()
     await delete_user_data(pool, user.user_id)
+    return Response(status_code=204)
+
+
+@router.post("/api/account/consent", status_code=204)
+async def acknowledge_disclosure(user: AuthenticatedUser = Depends(require_user)) -> Response:
+    """The first-session disclosure modal's ack action (PRD 10 §134 / PRD 9 §consent).
+
+    PRD 10 line 134 specifies that acknowledging the modal "writes
+    `consent_granted = True` + `consent_timestamp`" — v1 has no decline path
+    (the disclosure is mandatory-to-proceed, not opt-in/out, per PRD 9's
+    Consent & Disclosure Model), so this route always records `granted=True`.
+    The timestamp is taken server-side rather than from the request so it
+    can't be backdated or skewed by the caller's clock. Idempotent: PRD 9
+    says "one disclosure per user," but re-acknowledging (e.g. from the
+    settings-page disclosure link) just re-records the same fact.
+    """
+    pool = await get_pool()
+    await record_consent(pool, user.user_id, granted=True, when=datetime.now(timezone.utc))
     return Response(status_code=204)
