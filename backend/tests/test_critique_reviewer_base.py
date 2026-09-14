@@ -289,7 +289,9 @@ async def test_token_usage_recorded_on_success():
 async def test_review_sends_the_prd4_anthropic_request_contract():
     """Gap B: no test inspected the outbound Anthropic request on any surface.
     PRD 4 / tech spec XC-4 pin the reviewer call — Opus (settings.reviewer_model),
-    effort:high, adaptive thinking with summarized display, a json_schema output_config
+    the configured effort (settings.reviewer_effort, medium since the 2026-09-14
+    smoke test showed high sitting at the 120 s timeout), adaptive thinking with
+    summarized display, a json_schema output_config
     whose schema forbids extra keys (additionalProperties:false), and NO temperature
     (adaptive thinking governs its own sampling). A silent model downgrade, a dropped
     display:summarized (which would null every thinking_summary and empty
@@ -308,10 +310,29 @@ async def test_review_sends_the_prd4_anthropic_request_contract():
     assert fmt["type"] == "json_schema"
     assert fmt["schema"] is base_mod.OUTPUT_SCHEMA
     assert fmt["schema"]["additionalProperties"] is False
-    assert kwargs["output_config"]["effort"] == "high"
+    assert kwargs["output_config"]["effort"] == settings.reviewer_effort == "medium"
     assert "temperature" not in kwargs
     # The reviewer's own system prompt drives the call; the submission rides the user turn.
     assert kwargs["system"] == _FakeTextReviewer.system_prompt
+
+
+@pytest.mark.asyncio
+async def test_review_effort_override_reaches_the_request_and_provenance_keeps_the_default():
+    """The dispatcher's post-timeout retry calls review(effort=<fallback>) (PRD 4
+    retry policy, issue #253). The override must reach output_config.effort for
+    that one call only — and the prompt registry row (prompt_provenance) must keep
+    describing the configured default, since it records the prompt, not one call."""
+    payload = {"findings": [], "reasoning_summary": "clean", "could_not_assess": False}
+    client = _fake_client(_text_response(payload))
+    reviewer = _reviewer(_FakeTextReviewer, client)
+
+    await reviewer.review(_input(), effort="low")
+    assert client.messages.create.call_args.kwargs["output_config"]["effort"] == "low"
+
+    await reviewer.review(_input())
+    assert client.messages.create.call_args.kwargs["output_config"]["effort"] == settings.reviewer_effort
+
+    assert reviewer.prompt_provenance().effort == settings.reviewer_effort
 
 
 # ── Multimodal image block construction (PRD 6, Data Visualization only) ────

@@ -23,7 +23,8 @@ from app.models.output import (
 from app.reviewers._prompt_version import hash_prompt
 
 _CRITIQUE_MAX_TOKENS = 8000
-_CRITIQUE_EFFORT = "high"
+# Effort lives in settings.reviewer_effort (default medium); a per-call override
+# arrives via review(effort=...) on the dispatcher's post-timeout retry.
 _CRITIQUE_THINKING_DISPLAY = "summarized"
 
 # Per-finding JSON schema — error_category is set in code (fixed per reviewer)
@@ -288,9 +289,12 @@ class BaseCritiqueReviewer:
         self._client = build_anthropic_client()
         self.prompt_hash = hash_prompt(self.system_prompt)
 
-    async def review(self, inp: CritiqueReviewerInput) -> ReviewerResult:
+    async def review(
+        self, inp: CritiqueReviewerInput, *, effort: str | None = None
+    ) -> ReviewerResult:
         started = datetime.now(timezone.utc)
         backend = settings.reviewer_model
+        effort_used = effort or settings.reviewer_effort
 
         try:
             response = await self._client.messages.create(
@@ -299,7 +303,7 @@ class BaseCritiqueReviewer:
                 thinking={"type": "adaptive", "display": _CRITIQUE_THINKING_DISPLAY},
                 output_config={
                     "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA},
-                    "effort": _CRITIQUE_EFFORT,
+                    "effort": effort_used,
                 },
                 system=self.system_prompt,
                 messages=[
@@ -414,7 +418,7 @@ class BaseCritiqueReviewer:
             user_template_hash=_USER_TEMPLATE_HASH,
             user_template_text=USER_MESSAGE_TEMPLATE,
             model=settings.reviewer_model,
-            effort=_CRITIQUE_EFFORT,
+            effort=settings.reviewer_effort,
             thinking_display=_CRITIQUE_THINKING_DISPLAY,
             max_tokens=_CRITIQUE_MAX_TOKENS,
             output_schema=OUTPUT_SCHEMA,

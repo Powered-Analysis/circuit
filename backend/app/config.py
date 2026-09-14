@@ -31,6 +31,19 @@ class Settings(BaseSettings):
     # Reviewer config
     reviewer_model: str = "claude-opus-4-8"
     reviewer_timeout_seconds: int = 120
+    # Adaptive-thinking effort for the seven critique reviewers. Medium, not high:
+    # on the 2026-09-14 staging smoke test (18 reports) successful high-effort
+    # calls had p50 73 s / p90 103 s / p99 118 s against the 120 s timeout, and
+    # 14 of 18 reports lost at least one reviewer to the tail (issue #253).
+    reviewer_effort: str = "medium"
+    # The Phase 1 context reviewer keeps high effort: one call, ~40-50 s, and it
+    # gates the whole review.
+    context_reviewer_effort: str = "high"
+    # Effort used for the single retry after a *timeout* (api_error/schema_error
+    # retries reuse the normal effort). Retrying the identical call after a
+    # timeout almost always timed out again; a cheaper pass returns a thinner
+    # lane instead of an unavailable one. See dispatcher._run_reviewer_with_timeout.
+    reviewer_fallback_effort: str = "low"
     chat_model: str = "claude-sonnet-4-6"
 
     # PRD 11 — dev alerting via a Slack incoming webhook. Unset = alerting off

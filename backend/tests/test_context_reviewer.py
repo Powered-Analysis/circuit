@@ -87,9 +87,30 @@ async def test_context_review_sends_the_prd4_anthropic_request_contract():
     assert fmt["type"] == "json_schema"
     assert fmt["schema"] is ctx_mod._OUTPUT_SCHEMA
     assert fmt["schema"]["additionalProperties"] is False
-    assert kwargs["output_config"]["effort"] == "high"
+    assert kwargs["output_config"]["effort"] == settings.context_reviewer_effort == "high"
     assert "temperature" not in kwargs
     assert kwargs["system"] == ctx_mod._SYSTEM_PROMPT
+
+
+@pytest.mark.asyncio
+async def test_context_review_effort_override_reaches_the_request():
+    """Twin of the critique-base override test: the dispatcher's post-timeout retry
+    calls review(effort=<fallback>) on the context reviewer too (PRD 4a applies
+    PRD 4's retry policy to the gate). The override must reach output_config.effort
+    for that call only; the configured default returns on the next plain call."""
+    reviewer = _reviewer({
+        "decision": "accept",
+        "analysis_domain": "marketing attribution",
+        "analysis_type": "descriptive summary",
+        "reasoning_summary": "accepted: contains a data-grounded claim",
+    })
+
+    await reviewer.review(_input(), effort="low")
+    assert reviewer._client.messages.create.call_args.kwargs["output_config"]["effort"] == "low"
+
+    await reviewer.review(_input())
+    assert reviewer._client.messages.create.call_args.kwargs["output_config"]["effort"] == settings.context_reviewer_effort
+    assert reviewer.prompt_provenance().effort == settings.context_reviewer_effort
 
 
 # ── Structured Output Contract: accept/reject field nulling ─────────────────
