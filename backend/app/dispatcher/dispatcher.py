@@ -173,7 +173,9 @@ async def _attempt(
     """
     One attempt at calling a reviewer.
     Returns (result, None) when the reviewer returns a non-retriable status.
-    Returns (None, error_detail) for api_error / schema_error (retriable).
+    Returns (result, error_detail) for api_error / schema_error (retriable) —
+    the failed ReviewerResult is preserved (not discarded) so a caller that
+    exhausts retries can still read its actual `.status` (PRD 4).
     Raises asyncio.TimeoutError — caller decides terminal handling.
     """
     try:
@@ -184,7 +186,7 @@ async def _attempt(
         return None, f"{type(e).__name__}: {e}"
 
     if result.status in _RETRYABLE_STATUSES:
-        return None, result.error_detail or result.status.value
+        return result, result.error_detail or result.status.value
     return result, None
 
 
@@ -205,7 +207,7 @@ async def _run_reviewer_with_timeout(
     except asyncio.TimeoutError:
         result, initial_error = None, f"Timed out after {timeout_s}s"
 
-    if result is not None:
+    if initial_error is None:
         return result  # Clean first-attempt success
 
     # ── Attempt 2 (single immediate retry) ───────────────────────────────────
@@ -226,15 +228,19 @@ async def _run_reviewer_with_timeout(
 
     completed = datetime.now(timezone.utc)
 
-    if result is not None:
+    if second_error is None:
         # Retry succeeded — note initial failure in error_detail per PRD 4
         result.error_detail = f"Succeeded on retry. Initial failure: {initial_error}"
         return result
 
-    # Both attempts failed — terminal
+    # Both attempts failed — terminal. Status reflects the second (final) attempt's
+    # actual failure type — timeout/schema_error/api_error — rather than a hardcoded
+    # api_error, so reviewer_log preserves the real failure signature (PRD 4 CPO
+    # decision 2026-09-13). Falls back to api_error only if attempt 2 raised a raw
+    # exception with no ReviewerResult to read a status from.
     return ReviewerResult(
         category=category,
-        status=ReviewerStatus.api_error,
+        status=result.status if result is not None else ReviewerStatus.api_error,
         error_detail=f"Failed after retry. Attempt 1: {initial_error}. Attempt 2: {second_error}",
         started_at=started,
         completed_at=completed,
@@ -254,6 +260,14 @@ async def _attempt_context(
     inp: RawSubmissionInput,
     timeout_s: int,
 ) -> tuple[ContextReviewerResult | None, str | None]:
+    """
+    One attempt at calling the context reviewer.
+    Returns (result, None) when the reviewer returns a non-retriable status.
+    Returns (result, error_detail) for api_error / schema_error (retriable) —
+    the failed ContextReviewerResult is preserved (not discarded) so a caller
+    that exhausts retries can still read its actual `.status` (PRD 4).
+    Raises asyncio.TimeoutError — caller decides terminal handling.
+    """
     try:
         result = await asyncio.wait_for(reviewer.review(inp), timeout=timeout_s)
     except asyncio.TimeoutError:
@@ -262,7 +276,7 @@ async def _attempt_context(
         return None, f"{type(e).__name__}: {e}"
 
     if result.status in _CONTEXT_RETRYABLE_STATUSES:
-        return None, result.error_detail or result.status.value
+        return result, result.error_detail or result.status.value
     return result, None
 
 
@@ -282,7 +296,7 @@ async def _run_context_reviewer_with_timeout(
     except asyncio.TimeoutError:
         result, initial_error = None, f"Timed out after {timeout_s}s"
 
-    if result is not None:
+    if initial_error is None:
         return result  # Clean first-attempt success
 
     # ── Attempt 2 (single immediate retry) ───────────────────────────────────
@@ -304,15 +318,19 @@ async def _run_context_reviewer_with_timeout(
 
     completed = datetime.now(timezone.utc)
 
-    if result is not None:
+    if second_error is None:
         result.error_detail = f"Succeeded on retry. Initial failure: {initial_error}"
         return result
 
-    # Both attempts failed — terminal
+    # Both attempts failed — terminal. Status reflects the second (final) attempt's
+    # actual failure type — timeout/schema_error/api_error — rather than a hardcoded
+    # api_error, so context_log preserves the real failure signature (PRD 4 CPO
+    # decision 2026-09-13). Falls back to api_error only if attempt 2 raised a raw
+    # exception with no ContextReviewerResult to read a status from.
     return ContextReviewerResult(
         context_approved=False,
         reasoning_summary="Context review failed after retry.",
-        status=ContextStatus.api_error,
+        status=result.status if result is not None else ContextStatus.api_error,
         error_detail=f"Failed after retry. Attempt 1: {initial_error}. Attempt 2: {second_error}",
         started_at=started,
         completed_at=completed,
