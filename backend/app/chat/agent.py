@@ -11,7 +11,7 @@ from app.db.repos.chat_log import write_chat_turn
 from app.db.repos.reviewer_log import read_reviewer_thinking
 from app.dispatcher.session_store import SessionState
 from app.llm_client import build_anthropic_client
-from app.models.output import ReviewerCategory, ReviewerStatus
+from app.models.output import ReviewerCategory, ReviewerStatus, Severity
 from app.notifier import notifier
 from app.reviewers._prompt_version import hash_prompt
 
@@ -42,6 +42,20 @@ REASONING VS. THINKING:
 reached its conclusion — its underlying reasoning process, step by step — call the get_reviewer_thinking \
 tool for that category and answer from the thinking summary it returns. For everything else, answer from \
 the context below without the tool.
+
+COMPLETENESS AND VERIFICATION:
+- When prioritizing ("where should I focus first?") or framing the result for stakeholders ("how do I \
+communicate about this?"), always name any unavailable or inconclusive categories from the REPORT SUMMARY \
+and what they would have covered. A user deciding where to focus or what to tell their VP needs to know \
+which lanes did not actually review their analysis, not just the lanes that did.
+- The analysis context below (research question, data sources, hypotheses, key findings) is the \
+submitter's own description of their analysis, restated by the context reviewer — it is not something \
+any critique reviewer verified. Never call a claim from the submission "solid," "confirmed," or safe to \
+present as-is unless a specific finding or a completed reviewer's reasoning actually addressed it. When \
+in doubt, say the claim comes from the submission itself and Circuit did not check it.
+- Severity counts (how many critical vs. standard findings) come from the "Findings by severity" line in \
+the REPORT SUMMARY below. Use that line verbatim — do not recount findings yourself, and do not reclassify \
+a finding's severity when restating it.
 
 STYLE:
 - Plain English for VP/Director-level readers — no statistical jargon, no notation
@@ -147,9 +161,17 @@ def _build_context_block(state: SessionState) -> str:
     lines.append("=== REPORT SUMMARY ===")
     lines.append(f"Overall verdict: {report.verdict.value}")
     lines.append(f"Total findings: {report.finding_count}")
+    # Computed here from the authoritative report.findings list rather than left for the
+    # model to tally itself — see COMPLETENESS AND VERIFICATION in the system prompt.
+    critical_count = sum(1 for f in report.findings if f.severity == Severity.critical)
+    standard_count = sum(1 for f in report.findings if f.severity == Severity.standard)
+    lines.append(f"Findings by severity — critical: {critical_count}, standard: {standard_count}")
     lines.append(
         f"Highest severity: {report.highest_severity.value if report.highest_severity else 'none'}"
     )
+    if report.inconclusive_categories:
+        inconclusive = ", ".join(c.value for c in report.inconclusive_categories)
+        lines.append(f"Inconclusive categories (insufficient information to assess): {inconclusive}")
     if report.unavailable_categories:
         unavail = ", ".join(u.category.value for u in report.unavailable_categories)
         lines.append(f"Unavailable categories (technical failure): {unavail}")
