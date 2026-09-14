@@ -91,6 +91,20 @@ def test_common_preamble_lists_all_seven_reviewers_by_name():
         assert f"**{name}**" in rendered, f"shared preamble roster is missing {name!r}"
 
 
+def _out_of_scope_references(prompt: str) -> list[str]:
+    """Sibling-reviewer names a prompt's Scope Boundaries / Out of Scope section
+    names, in either convention actually in use: the older `→ X Reviewer` arrow
+    syntax, or the prose form the ratified Missing Data (#150) and Outliers (#151)
+    drafts use instead ("The DGP reviewer audits...", "The Size and Variance
+    reviewer ..."). Restricted to Title-Case-word sequences after "the"/"The" so
+    it doesn't swallow ordinary lowercase prose (e.g. "the realized distribution")
+    on the way to a much later, unrelated "reviewer" — found the hard way while
+    writing this against outliers.py's Scope Boundaries text."""
+    arrow = re.findall(r"→\s*(.+?) Reviewer\b", prompt)
+    prose = re.findall(r"\b[Tt]he ([A-Z][\w]*(?:\s(?:and\s)?[A-Z][\w]*)*) [Rr]eviewer\b", prompt)
+    return arrow + prose
+
+
 @pytest.mark.parametrize("category", _ALL_CATEGORIES)
 def test_out_of_scope_cross_references_use_canonical_roster_names(category):
     """CLAUDE.md's stated invariant: 'The roster names must match each reviewer's
@@ -106,10 +120,20 @@ def test_out_of_scope_cross_references_use_canonical_roster_names(category):
     issue #89's canonical prompt shipped with zero cross-references. Dropping the
     non-empty assertion makes the check vacuously (and correctly) pass for any reviewer
     with no cross-references, so `measurement` no longer needs an exception — it's
-    parametrized over every category again."""
+    parametrized over every category again.
+
+    EXTENDED (test-debt backlog issue #43): matching only the `→` arrow syntax made
+    this vacuously pass for reviewers whose Scope Boundaries prose names siblings
+    without an arrow (Missing Data #150, Outliers #151) — the roster-name typo/rename
+    this test exists to catch could hide there undetected. `_out_of_scope_references`
+    now also matches the prose form. This checks referential integrity only (is the
+    name a real, current roster entry) — not which siblings a reviewer chooses to
+    name or how, which is the reviewer's own substantive scope decision, not this
+    test's concern (see Nicky's 2026-09-11 ruling on PR #176 against asserting
+    specific SME-authored prompt wording)."""
     canonical_names = {_self_name(_REGISTRY[c].system_prompt) for c in _ALL_CATEGORIES}
     prompt = _REGISTRY[category].system_prompt
-    referenced = re.findall(r"→\s*(.+?) Reviewer\b", prompt)
+    referenced = _out_of_scope_references(prompt)
     for name in referenced:
         if name == "other":
             continue  # generic catch-all ("-> other reviewers"), not a specific sibling name
