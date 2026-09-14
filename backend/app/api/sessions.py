@@ -22,17 +22,28 @@ router = APIRouter()
 
 HEARTBEAT_INTERVAL = 15  # seconds
 
+_SESSION_NOT_FOUND_MESSAGE = "Session not found or expired."
+
 
 class MessageBody(BaseModel):
     content: str
     source: Literal["user", "starter"] = "user"
 
 
+def _get_own_session(session_id: str, user: AuthenticatedUser):
+    """Look up a session and enforce ownership. 404, not 403, on a mismatch — same
+    non-confirming stance as the /r/{request_id} permalink route (PRD 1 privacy
+    stance) — so a share-link viewer can't tell "no such session" apart from
+    "yours, not mine"."""
+    state = session_store.get(session_id)
+    if state is None or state.user_id != user.user_id:
+        raise HTTPException(status_code=404, detail=_SESSION_NOT_FOUND_MESSAGE)
+    return state
+
+
 @router.get("/api/sessions/{session_id}/stream")
 async def chat_stream(session_id: str, user: AuthenticatedUser = Depends(require_user)):
-    state = session_store.get(session_id)
-    if state is None:
-        raise HTTPException(status_code=404, detail="Session not found or expired.")
+    state = _get_own_session(session_id, user)
 
     async def event_stream():
         try:
@@ -64,9 +75,7 @@ async def chat_stream(session_id: str, user: AuthenticatedUser = Depends(require
 async def send_message(
     session_id: str, body: MessageBody, user: AuthenticatedUser = Depends(require_user)
 ):
-    state = session_store.get(session_id)
-    if state is None:
-        raise HTTPException(status_code=404, detail="Session not found or expired.")
+    state = _get_own_session(session_id, user)
 
     # Fire-and-forget — streams response back over the GET stream
     asyncio.create_task(process_message(state, body.content, source=body.source))
@@ -84,9 +93,7 @@ async def reset_session(
     trail and the monotonic turn_index stay intact, so the DB keeps the full record
     while the user simply loses the prior turns in-session. A dead session 404s, the
     same terminal state as sending a message to one."""
-    state = session_store.get(session_id)
-    if state is None:
-        raise HTTPException(status_code=404, detail="Session not found or expired.")
+    state = _get_own_session(session_id, user)
 
     state.reset_chat()
     return Response(status_code=204)
