@@ -23,6 +23,7 @@ h2 { font-size: 1.15rem; border-bottom: 1px solid #ddd; padding-bottom: 0.25rem;
 .finding .title { font-weight: 600; margin-bottom: 2px; }
 .cat-badge { display: inline-block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #555; background: #f0f0f0; border-radius: 3px; padding: 1px 6px; margin-bottom: 4px; }
 .review-notice { border: 1px solid #b6d4e3; background: #eaf3fa; color: #1a4b6b; border-radius: 6px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
+.verdict-caveat { color: #8a6d00; font-weight: 600; margin-top: 4px; }
 .disclaimer { font-style: italic; color: #555; margin-top: 1rem; }
 .empty { color: #777; }
 """
@@ -83,6 +84,21 @@ def _unavailable_item_html(u: UnavailableCategory) -> str:
     return f"<li>{label} — {reason}</li>"
 
 
+def _verdict_caveat_html(unavailable_categories: list[UnavailableCategory]) -> str:
+    """A lost reviewer lane can flip the verdict (issue #253), so call it out next to
+    the verdict itself rather than leaving it discoverable only in the "Unavailable
+    categories" section further down the page."""
+    if not unavailable_categories:
+        return ""
+    n = len(unavailable_categories)
+    category_word = "category" if n == 1 else "categories"
+    names = ", ".join(_category_label(u.category.value) for u in unavailable_categories)
+    return (
+        f'<div class="verdict-caveat">{n} of 7 review {category_word} could not be completed '
+        f"({names}) — the verdict above may not reflect those areas.</div>"
+    )
+
+
 def _review_notices_html(review_notices: list[ReviewNotice]) -> str:
     if not review_notices:
         return ""
@@ -128,6 +144,7 @@ def render_report_html(report: AssembledReport) -> str:
 
     request_id = html.escape(str(report.request_id))
     review_notices_html = _review_notices_html(report.review_notices)
+    verdict_caveat_html = _verdict_caveat_html(report.unavailable_categories)
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -141,6 +158,7 @@ def render_report_html(report: AssembledReport) -> str:
 <h1>Circuit review report</h1>
 <div class="meta">
 <div><strong>Verdict:</strong> {verdict}</div>
+{verdict_caveat_html}
 <div><strong>Findings:</strong> {finding_count}</div>
 <div><strong>Highest severity:</strong> {highest_severity}</div>
 </div>
