@@ -125,4 +125,105 @@ def test_build_anthropic_client_passes_static_key_when_wif_not_configured(monkey
     mock_ctor.assert_called_once_with(api_key="sk-ant-static-key")
 
 
+# ── check_auth_config() ──────────────────────────────────────────────────────
+#
+# Issue #220, decided by Nicky (CPO, 2026-09-13, Option A): "Incomplete/partial
+# WIF configuration must raise at startup (or at client-build) with a clear
+# auth-misconfiguration message, rather than silently returning a client with
+# `api_key=''` that then fails every reviewer call at runtime looking like a
+# generic `api_error`." Implemented in PR #232 as `WifConfigError` +
+# `check_auth_config()`. This supersedes the pre-decision test that pinned the
+# old silent-fallthrough (Option B) behavior, deleted in PR #228 pending the
+# decision above.
+
+
+@pytest.mark.parametrize("present_count", [1, 2, 3])
+def test_check_auth_config_raises_when_wif_env_is_partially_set(monkeypatch, present_count):
+    """1-of-4, 2-of-4, and 3-of-4 federation vars present (no static key) is
+    neither complete WIF mode nor static-key mode -- the third, unintended
+    state issue #220 exists to catch."""
+    monkeypatch.setattr(llm_client.settings, "anthropic_api_key", "")
+    present = llm_client._WIF_ENV_VARS[:present_count]
+    missing = llm_client._WIF_ENV_VARS[present_count:]
+    _set_wif_env(monkeypatch, present=present, missing=missing)
+
+    with pytest.raises(llm_client.WifConfigError):
+        llm_client.check_auth_config()
+
+
+@pytest.mark.parametrize("missing_var", llm_client._WIF_ENV_VARS)
+def test_check_auth_config_error_names_the_missing_var(monkeypatch, missing_var):
+    """The raised message must name the actual missing var(s) so a config typo
+    is diagnosable from the error alone, per issue #220's decision comment."""
+    monkeypatch.setattr(llm_client.settings, "anthropic_api_key", "")
+    present = tuple(v for v in llm_client._WIF_ENV_VARS if v != missing_var)
+    _set_wif_env(monkeypatch, present=present, missing=(missing_var,))
+
+    with pytest.raises(llm_client.WifConfigError, match=missing_var):
+        llm_client.check_auth_config()
+
+
+def test_check_auth_config_does_not_raise_when_no_wif_env_and_no_static_key(monkeypatch):
+    """0-of-4 is plain "neither mode configured yet" (e.g. a fresh local
+    checkout), not a partial/typo'd config -- must not raise."""
+    monkeypatch.setattr(llm_client.settings, "anthropic_api_key", "")
+    llm_client.check_auth_config()
+
+
+def test_check_auth_config_does_not_raise_when_all_four_wif_vars_present(monkeypatch):
+    monkeypatch.setattr(llm_client.settings, "anthropic_api_key", "")
+    _set_wif_env(monkeypatch)
+    llm_client.check_auth_config()
+
+
+def test_check_auth_config_does_not_raise_when_static_key_set_despite_partial_wif_env(monkeypatch):
+    """A static key always outranks WIF (test_wif_configured_false_when_static_key_set_...
+    above), so leftover partial federation env from a half-migrated deploy is
+    harmless whenever a static key is also configured -- check_auth_config's
+    own short-circuit on `settings.anthropic_api_key`."""
+    monkeypatch.setattr(llm_client.settings, "anthropic_api_key", "sk-ant-static-key")
+    _set_wif_env(monkeypatch, present=llm_client._WIF_ENV_VARS[:2], missing=llm_client._WIF_ENV_VARS[2:])
+    llm_client.check_auth_config()
+
+
+def test_build_anthropic_client_raises_before_constructing_client_when_wif_incomplete(monkeypatch):
+    """check_auth_config() must run before the SDK constructor -- a partial
+    config must never reach `AsyncAnthropic(api_key="")` and boot into the
+    silently-broken runtime mode issue #220 exists to prevent."""
+    monkeypatch.setattr(llm_client.settings, "anthropic_api_key", "")
+    _set_wif_env(monkeypatch, present=llm_client._WIF_ENV_VARS[:2], missing=llm_client._WIF_ENV_VARS[2:])
+
+    with patch.object(llm_client.anthropic, "AsyncAnthropic", MagicMock()) as mock_ctor:
+        with pytest.raises(llm_client.WifConfigError):
+            llm_client.build_anthropic_client()
+
+    mock_ctor.assert_not_called()
+
+
+# ── app.main lifespan fail-fast integration ─────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_lifespan_raises_before_warming_db_pool_when_wif_incomplete(monkeypatch):
+    """Issue #220 / PR #232: `main.py`'s lifespan must fail at process startup,
+    before any other startup work, so a misconfigured deploy never serves a
+    single request. Confirmed by asserting the DB pool is never warmed when
+    the fail-fast fires -- mocking `get_pool`/`close_pool` at the boundary
+    `test_app_info_log_startup.py` already establishes for this same
+    `lifespan` context manager."""
+    from unittest.mock import AsyncMock
+
+    from app import main as main_mod
+
+    monkeypatch.setattr(llm_client.settings, "anthropic_api_key", "")
+    _set_wif_env(monkeypatch, present=llm_client._WIF_ENV_VARS[:1], missing=llm_client._WIF_ENV_VARS[1:])
+
+    with patch.object(main_mod, "get_pool", AsyncMock()) as mock_get_pool, \
+         patch.object(main_mod, "close_pool", AsyncMock()):
+        with pytest.raises(llm_client.WifConfigError):
+            async with main_mod.lifespan(main_mod.app):
+                pass
+
+    mock_get_pool.assert_not_called()
+
 
