@@ -170,6 +170,13 @@ async def _persist_attachments(pool: asyncpg.Pool, inp: RawSubmissionInput, gate
 # than this status set — so worst case is 2x reviewer_timeout_seconds per
 # category, which is fine since reviewers run in parallel: the critical path
 # is the slowest category, not the sum.
+#
+# The retry after a *timeout* runs at settings.reviewer_fallback_effort rather
+# than repeating the identical call: on the 2026-09-14 staging run every
+# timed-out lane also timed out on its identical retry (issue #253), whereas a
+# cheaper pass returns a thinner lane instead of an unavailable one. The
+# api_error/schema_error retry keeps the normal effort — those failures are
+# transient, not slow.
 _RETRYABLE_STATUSES = {ReviewerStatus.api_error, ReviewerStatus.schema_error}
 
 # Terminal (non-retriable-again) failure statuses a reviewer can end on after
@@ -182,6 +189,7 @@ async def _attempt(
     reviewer,
     inp: CritiqueReviewerInput,
     timeout_s: int,
+    effort: str | None = None,
 ) -> tuple[ReviewerResult | None, str | None]:
     """
     One attempt at calling a reviewer.
@@ -190,9 +198,12 @@ async def _attempt(
     the failed ReviewerResult is preserved (not discarded) so a caller that
     exhausts retries can still read its actual `.status` (PRD 4).
     Raises asyncio.TimeoutError — caller decides terminal handling.
+    `effort` is passed through only when set (the post-timeout fallback), so a
+    reviewer that never takes the keyword still works for normal attempts.
     """
     try:
-        result = await asyncio.wait_for(reviewer.review(inp), timeout=timeout_s)
+        call = reviewer.review(inp) if effort is None else reviewer.review(inp, effort=effort)
+        result = await asyncio.wait_for(call, timeout=timeout_s)
     except asyncio.TimeoutError:
         raise
     except Exception as e:
@@ -215,23 +226,29 @@ async def _run_reviewer_with_timeout(
     # ── Attempt 1 ────────────────────────────────────────────────────────────
     # A first-attempt timeout is retried once, like any other failure (PRD 4) —
     # fall through to attempt 2 instead of returning here.
+    timed_out_first = False
     try:
         result, initial_error = await _attempt(reviewer, inp, timeout_s)
     except asyncio.TimeoutError:
         result, initial_error = None, f"Timed out after {timeout_s}s"
+        timed_out_first = True
 
     if initial_error is None:
         return result  # Clean first-attempt success
 
     # ── Attempt 2 (single immediate retry) ───────────────────────────────────
+    # After a timeout the retry runs at the fallback effort (see the note on
+    # _RETRYABLE_STATUSES); after api_error/schema_error it repeats the call.
+    retry_effort = settings.reviewer_fallback_effort if timed_out_first else None
+    retry_note = f" (fallback effort={retry_effort})" if timed_out_first else ""
     try:
-        result, second_error = await _attempt(reviewer, inp, timeout_s)
+        result, second_error = await _attempt(reviewer, inp, timeout_s, effort=retry_effort)
     except asyncio.TimeoutError:
         completed = datetime.now(timezone.utc)
         return ReviewerResult(
             category=category,
             status=ReviewerStatus.timeout,
-            error_detail=f"Timed out on retry after {timeout_s}s. Initial failure: {initial_error}",
+            error_detail=f"Timed out on retry after {timeout_s}s{retry_note}. Initial failure: {initial_error}",
             started_at=started,
             completed_at=completed,
             latency_ms=int((datetime.now(timezone.utc) - started).total_seconds() * 1000),
@@ -242,8 +259,12 @@ async def _run_reviewer_with_timeout(
     completed = datetime.now(timezone.utc)
 
     if second_error is None:
-        # Retry succeeded — note initial failure in error_detail per PRD 4
-        result.error_detail = f"Succeeded on retry. Initial failure: {initial_error}"
+        # Retry succeeded — note initial failure in error_detail per PRD 4. A
+        # fallback-effort success is also stamped on reviewer_backend so the
+        # reviewer_log row shows the lane ran degraded.
+        result.error_detail = f"Succeeded on retry{retry_note}. Initial failure: {initial_error}"
+        if timed_out_first:
+            result.reviewer_backend = f"{result.reviewer_backend}-fallback-{retry_effort}"
         return result
 
     # Both attempts failed — terminal. Status reflects the second (final) attempt's
@@ -254,7 +275,7 @@ async def _run_reviewer_with_timeout(
     return ReviewerResult(
         category=category,
         status=result.status if result is not None else ReviewerStatus.api_error,
-        error_detail=f"Failed after retry. Attempt 1: {initial_error}. Attempt 2: {second_error}",
+        error_detail=f"Failed after retry{retry_note}. Attempt 1: {initial_error}. Attempt 2: {second_error}",
         started_at=started,
         completed_at=completed,
         latency_ms=int((completed - started).total_seconds() * 1000),
@@ -272,6 +293,7 @@ async def _attempt_context(
     reviewer,
     inp: RawSubmissionInput,
     timeout_s: int,
+    effort: str | None = None,
 ) -> tuple[ContextReviewerResult | None, str | None]:
     """
     One attempt at calling the context reviewer.
@@ -280,9 +302,11 @@ async def _attempt_context(
     the failed ContextReviewerResult is preserved (not discarded) so a caller
     that exhausts retries can still read its actual `.status` (PRD 4).
     Raises asyncio.TimeoutError — caller decides terminal handling.
+    `effort` is passed through only when set (the post-timeout fallback).
     """
     try:
-        result = await asyncio.wait_for(reviewer.review(inp), timeout=timeout_s)
+        call = reviewer.review(inp) if effort is None else reviewer.review(inp, effort=effort)
+        result = await asyncio.wait_for(call, timeout=timeout_s)
     except asyncio.TimeoutError:
         raise
     except Exception as e:
@@ -304,24 +328,29 @@ async def _run_context_reviewer_with_timeout(
     # ── Attempt 1 ────────────────────────────────────────────────────────────
     # A first-attempt timeout is retried once, like any other failure (PRD 4) —
     # fall through to attempt 2 instead of returning here.
+    timed_out_first = False
     try:
         result, initial_error = await _attempt_context(reviewer, inp, timeout_s)
     except asyncio.TimeoutError:
         result, initial_error = None, f"Timed out after {timeout_s}s"
+        timed_out_first = True
 
     if initial_error is None:
         return result  # Clean first-attempt success
 
     # ── Attempt 2 (single immediate retry) ───────────────────────────────────
+    # Same shape as the critique path: reduced effort after a timeout only.
+    retry_effort = settings.reviewer_fallback_effort if timed_out_first else None
+    retry_note = f" (fallback effort={retry_effort})" if timed_out_first else ""
     try:
-        result, second_error = await _attempt_context(reviewer, inp, timeout_s)
+        result, second_error = await _attempt_context(reviewer, inp, timeout_s, effort=retry_effort)
     except asyncio.TimeoutError:
         completed = datetime.now(timezone.utc)
         return ContextReviewerResult(
             context_approved=False,
             reasoning_summary="Context review timed out.",
             status=ContextStatus.timeout,
-            error_detail=f"Timed out on retry after {timeout_s}s. Initial failure: {initial_error}",
+            error_detail=f"Timed out on retry after {timeout_s}s{retry_note}. Initial failure: {initial_error}",
             started_at=started,
             completed_at=completed,
             latency_ms=int((datetime.now(timezone.utc) - started).total_seconds() * 1000),
@@ -332,7 +361,9 @@ async def _run_context_reviewer_with_timeout(
     completed = datetime.now(timezone.utc)
 
     if second_error is None:
-        result.error_detail = f"Succeeded on retry. Initial failure: {initial_error}"
+        result.error_detail = f"Succeeded on retry{retry_note}. Initial failure: {initial_error}"
+        if timed_out_first:
+            result.reviewer_backend = f"{result.reviewer_backend}-fallback-{retry_effort}"
         return result
 
     # Both attempts failed — terminal. Status reflects the second (final) attempt's
@@ -344,7 +375,7 @@ async def _run_context_reviewer_with_timeout(
         context_approved=False,
         reasoning_summary="Context review failed after retry.",
         status=result.status if result is not None else ContextStatus.api_error,
-        error_detail=f"Failed after retry. Attempt 1: {initial_error}. Attempt 2: {second_error}",
+        error_detail=f"Failed after retry{retry_note}. Attempt 1: {initial_error}. Attempt 2: {second_error}",
         started_at=started,
         completed_at=completed,
         latency_ms=int((completed - started).total_seconds() * 1000),

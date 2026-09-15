@@ -67,7 +67,8 @@ def _input(pasted_text: str | None = "some analysis text") -> RawSubmissionInput
 @pytest.mark.asyncio
 async def test_context_review_sends_the_prd4_anthropic_request_contract():
     """Gap B on the Gate-2 surface: the context reviewer's request must pin Opus
-    (settings.reviewer_model), effort:high, adaptive thinking with summarized display,
+    (settings.reviewer_model), the configured effort (settings.context_reviewer_effort,
+    medium since 2026-09-14), adaptive thinking with summarized display,
     a json_schema output_config whose schema forbids extra keys, and NO temperature.
     A silent model downgrade or a dropped display:summarized (which would null the
     context thinking_summary) would pass every other context-reviewer test."""
@@ -87,9 +88,30 @@ async def test_context_review_sends_the_prd4_anthropic_request_contract():
     assert fmt["type"] == "json_schema"
     assert fmt["schema"] is ctx_mod._OUTPUT_SCHEMA
     assert fmt["schema"]["additionalProperties"] is False
-    assert kwargs["output_config"]["effort"] == "high"
+    assert kwargs["output_config"]["effort"] == settings.context_reviewer_effort == "medium"
     assert "temperature" not in kwargs
     assert kwargs["system"] == ctx_mod._SYSTEM_PROMPT
+
+
+@pytest.mark.asyncio
+async def test_context_review_effort_override_reaches_the_request():
+    """Twin of the critique-base override test: the dispatcher's post-timeout retry
+    calls review(effort=<fallback>) on the context reviewer too (PRD 4a applies
+    PRD 4's retry policy to the gate). The override must reach output_config.effort
+    for that call only; the configured default returns on the next plain call."""
+    reviewer = _reviewer({
+        "decision": "accept",
+        "analysis_domain": "marketing attribution",
+        "analysis_type": "descriptive summary",
+        "reasoning_summary": "accepted: contains a data-grounded claim",
+    })
+
+    await reviewer.review(_input(), effort="low")
+    assert reviewer._client.messages.create.call_args.kwargs["output_config"]["effort"] == "low"
+
+    await reviewer.review(_input())
+    assert reviewer._client.messages.create.call_args.kwargs["output_config"]["effort"] == settings.context_reviewer_effort
+    assert reviewer.prompt_provenance().effort == settings.context_reviewer_effort
 
 
 # ── Structured Output Contract: accept/reject field nulling ─────────────────

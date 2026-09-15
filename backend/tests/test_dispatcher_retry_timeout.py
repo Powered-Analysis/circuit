@@ -54,6 +54,16 @@ schema_error-terminal tests below (both the critique-reviewer and
 context-reviewer versions) are unchanged from when they were written as
 falsifying tests and now pass because the dispatcher was fixed, not because
 the tests were weakened.
+
+REDUCED-EFFORT TIMEOUT RETRY (issue #253): the single retry after a *timeout*
+runs at `settings.reviewer_fallback_effort` via `reviewer.review(inp,
+effort=...)` rather than repeating the identical call — on the 2026-09-14
+staging smoke test every timed-out lane also timed out on its identical retry.
+The api_error/schema_error retry still repeats the call at the normal effort
+(no `effort` keyword passed, so a reviewer that never takes it keeps working).
+A fallback success is stamped `<backend>-fallback-<effort>` on
+`reviewer_backend` and noted in `error_detail`. The tests under "Reduced-effort
+timeout retry" pin that policy for both reviewer paths.
 """
 from __future__ import annotations
 
@@ -63,6 +73,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.config import settings
 from app.dispatcher import dispatcher as dispatcher_mod
 from app.models.input import RawSubmissionInput
 from app.models.output import (
@@ -104,16 +115,19 @@ class _ScriptedReviewer:
     """A fake reviewer whose `review()` replays a fixed script of behaviors,
     one per call — either a `ReviewerResult` to return, or the sentinel
     `"timeout"` to sleep past whatever timeout the caller passes to
-    `asyncio.wait_for`, simulating a hung reviewer."""
+    `asyncio.wait_for`, simulating a hung reviewer. Records the `effort`
+    keyword it was called with (None when the dispatcher passed none)."""
 
     def __init__(self, behaviors: list):
         self._behaviors = list(behaviors)
         self.calls = 0
+        self.efforts: list[str | None] = []
         self.prompt_hash = "fakehash123"
 
-    async def review(self, inp: CritiqueReviewerInput) -> ReviewerResult:
+    async def review(self, inp: CritiqueReviewerInput, *, effort: str | None = None) -> ReviewerResult:
         behavior = self._behaviors[self.calls]
         self.calls += 1
+        self.efforts.append(effort)
         if behavior == "timeout":
             await asyncio.sleep(10)
             raise AssertionError("scripted timeout was not cancelled by the caller's wait_for")
@@ -238,6 +252,95 @@ async def test_reviewer_that_times_out_once_then_succeeds_is_not_marked_unavaila
     assert result.status == ReviewerStatus.success
 
 
+# ── Reduced-effort timeout retry (issue #253) ─────────────────────────────────
+
+async def test_timeout_retry_runs_at_fallback_effort_and_stamps_the_backend():
+    """After a first-attempt timeout the single retry must be the cheaper call
+    (effort=settings.reviewer_fallback_effort), and a success on that path must
+    be visible in reviewer_log: `-fallback-<effort>` on reviewer_backend and the
+    effort named in error_detail. A lane that ran degraded is not the same as a
+    lane that ran normally, and the log row is the only place that distinction
+    lives today."""
+    reviewer = _ScriptedReviewer(["timeout", _result(ReviewerStatus.success)])
+
+    result = await dispatcher_mod._run_reviewer_with_timeout(
+        ReviewerCategory.measurement, reviewer, _input(), timeout_s=0.05
+    )
+
+    assert reviewer.efforts == [None, settings.reviewer_fallback_effort]
+    assert result.status == ReviewerStatus.success
+    assert result.reviewer_backend == f"test-fallback-{settings.reviewer_fallback_effort}"
+    assert f"fallback effort={settings.reviewer_fallback_effort}" in result.error_detail
+    assert "Succeeded on retry" in result.error_detail
+    assert "Timed out after 0.05s" in result.error_detail
+
+
+async def test_api_error_retry_keeps_the_normal_effort_and_backend():
+    """Only a timeout earns the fallback: api_error/schema_error are transient,
+    not slow, so their retry repeats the identical call with no effort override
+    and leaves reviewer_backend untouched."""
+    reviewer = _ScriptedReviewer([
+        _result(ReviewerStatus.api_error, error_detail="first call: 503"),
+        _result(ReviewerStatus.success),
+    ])
+
+    result = await dispatcher_mod._run_reviewer_with_timeout(
+        ReviewerCategory.measurement, reviewer, _input(), timeout_s=5
+    )
+
+    assert reviewer.efforts == [None, None]
+    assert result.reviewer_backend == "test"
+    assert "fallback" not in result.error_detail
+
+
+async def test_double_timeout_error_detail_names_the_fallback_effort():
+    """When even the cheaper retry times out, the terminal row must say so — the
+    error_detail is how a `SELECT error_detail FROM reviewer_log` groups the
+    failure modes, so it has to distinguish 'identical retry timed out' (the
+    pre-#253 world) from 'fallback-effort retry timed out'."""
+    reviewer = _ScriptedReviewer(["timeout", "timeout"])
+
+    result = await dispatcher_mod._run_reviewer_with_timeout(
+        ReviewerCategory.measurement, reviewer, _input(), timeout_s=0.05
+    )
+
+    assert reviewer.efforts == [None, settings.reviewer_fallback_effort]
+    assert result.status == ReviewerStatus.timeout
+    assert "Timed out on retry after 0.05s" in result.error_detail
+    assert f"fallback effort={settings.reviewer_fallback_effort}" in result.error_detail
+    assert result.reviewer_backend == f"{settings.reviewer_model}-timeout"
+
+
+class _LegacyReviewer:
+    """A reviewer written against the pre-#253 protocol: `review(inp)` with no
+    `effort` keyword. Normal attempts and non-timeout retries must keep working
+    for it, because the dispatcher only passes `effort` on the timeout path."""
+
+    def __init__(self, behaviors: list):
+        self._behaviors = list(behaviors)
+        self.calls = 0
+        self.prompt_hash = "legacyhash"
+
+    async def review(self, inp: CritiqueReviewerInput) -> ReviewerResult:
+        behavior = self._behaviors[self.calls]
+        self.calls += 1
+        return behavior
+
+
+async def test_reviewer_without_effort_keyword_still_works_on_non_timeout_paths():
+    reviewer = _LegacyReviewer([
+        _result(ReviewerStatus.schema_error, error_detail="first call: bad enum"),
+        _result(ReviewerStatus.success),
+    ])
+
+    result = await dispatcher_mod._run_reviewer_with_timeout(
+        ReviewerCategory.measurement, reviewer, _input(), timeout_s=5
+    )
+
+    assert reviewer.calls == 2
+    assert result.status == ReviewerStatus.success
+
+
 # ── Context reviewer (PRD 4a mirrors PRD 4's retry policy) ──────────────────
 #
 # `_run_context_reviewer_with_timeout` / `_CONTEXT_RETRYABLE_STATUSES` are a
@@ -266,11 +369,13 @@ class _ScriptedContextReviewer:
     def __init__(self, behaviors: list):
         self._behaviors = list(behaviors)
         self.calls = 0
+        self.efforts: list[str | None] = []
         self.prompt_hash = "fakehash123"
 
-    async def review(self, inp: RawSubmissionInput) -> ContextReviewerResult:
+    async def review(self, inp: RawSubmissionInput, *, effort: str | None = None) -> ContextReviewerResult:
         behavior = self._behaviors[self.calls]
         self.calls += 1
+        self.efforts.append(effort)
         if behavior == "timeout":
             await asyncio.sleep(10)
             raise AssertionError("scripted timeout was not cancelled by the caller's wait_for")
@@ -353,6 +458,24 @@ async def test_context_reviewer_both_attempts_timing_out_records_both_reasons():
     assert result.status == ContextStatus.timeout
     assert "Timed out on retry after 0.05s" in result.error_detail
     assert "Initial failure" in result.error_detail
+
+
+async def test_context_reviewer_timeout_retry_runs_at_fallback_effort_and_stamps_the_backend():
+    """Context-reviewer twin of
+    `test_timeout_retry_runs_at_fallback_effort_and_stamps_the_backend`: the gate
+    gets the same reduced-effort retry after a timeout (issue #253), recorded the
+    same way on context_log."""
+    reviewer = _ScriptedContextReviewer(["timeout", _context_success()])
+
+    result = await dispatcher_mod._run_context_reviewer_with_timeout(
+        reviewer, _context_input(), timeout_s=0.05
+    )
+
+    assert reviewer.efforts == [None, settings.reviewer_fallback_effort]
+    assert result.status == ContextStatus.success
+    assert result.context_approved is True
+    assert result.reviewer_backend == f"test-fallback-{settings.reviewer_fallback_effort}"
+    assert f"fallback effort={settings.reviewer_fallback_effort}" in result.error_detail
 
 
 async def test_context_reviewer_retry_once_on_api_error_then_succeeds():

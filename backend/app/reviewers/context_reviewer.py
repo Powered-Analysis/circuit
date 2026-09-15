@@ -100,7 +100,8 @@ _PROMPT_HASH = hash_prompt(_SYSTEM_PROMPT)
 # text (extracted_text) into the same output budget as thinking + the other structured
 # fields.
 _CONTEXT_MAX_TOKENS = 16000
-_CONTEXT_EFFORT = "high"
+# Effort lives in settings.context_reviewer_effort (default high); a per-call
+# override arrives via review(effort=...) on the dispatcher's post-timeout retry.
 _CONTEXT_THINKING_DISPLAY = "summarized"
 
 _OUTPUT_SCHEMA: dict = {
@@ -252,9 +253,12 @@ class ContextReviewer:
         self._client = build_anthropic_client()
         self.prompt_hash = _PROMPT_HASH
 
-    async def review(self, inp: RawSubmissionInput) -> ContextReviewerResult:
+    async def review(
+        self, inp: RawSubmissionInput, *, effort: str | None = None
+    ) -> ContextReviewerResult:
         started = datetime.now(timezone.utc)
         backend = settings.reviewer_model
+        effort_used = effort or settings.context_reviewer_effort
 
         content_blocks, extraction_errors = _content_blocks_and_errors(inp)
         if extraction_errors:
@@ -280,7 +284,7 @@ class ContextReviewer:
                 thinking={"type": "adaptive", "display": _CONTEXT_THINKING_DISPLAY},
                 output_config={
                     "format": {"type": "json_schema", "schema": _OUTPUT_SCHEMA},
-                    "effort": _CONTEXT_EFFORT,
+                    "effort": effort_used,
                 },
                 system=_SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": content_blocks}],
@@ -417,7 +421,7 @@ class ContextReviewer:
             user_template_hash=None,
             user_template_text=None,
             model=settings.reviewer_model,
-            effort=_CONTEXT_EFFORT,
+            effort=settings.context_reviewer_effort,
             thinking_display=_CONTEXT_THINKING_DISPLAY,
             max_tokens=_CONTEXT_MAX_TOKENS,
             output_schema=_OUTPUT_SCHEMA,

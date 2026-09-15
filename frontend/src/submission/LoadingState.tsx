@@ -20,7 +20,7 @@ export function LoadingState({ progress }: LoadingStateProps) {
       <div role="status" aria-live="polite" className="text-center">
         <p className="text-sm font-medium text-slate-700">Reviewing your analysis…</p>
         <p className="mt-1 text-xs text-slate-500">
-          This usually takes about a minute. Step {Math.max(step, 1)} of {total}.
+          This usually takes a few minutes. Step {Math.max(step, 1)} of {total}.
         </p>
       </div>
       <div className="mt-6 w-full max-w-sm overflow-hidden rounded-full bg-slate-200">
