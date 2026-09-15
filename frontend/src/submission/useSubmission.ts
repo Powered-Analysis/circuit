@@ -31,6 +31,8 @@ export interface UseSubmissionResult {
   removeAttachment: (id: string) => void
   fileRejections: FileRejection[]
   dismissFileRejection: (id: string) => void
+  /** Replaces the current draft outright — see `ExampleAnalysisCards` (issue #280). */
+  loadExample: (input: { text: string; figures: { filename: string; blob: Blob }[] }) => void
   phase: SubmissionPhase
   progress: ProgressPayload | null
   submissionError: SubmissionErrorState | null
@@ -86,6 +88,20 @@ export function useSubmission(options: UseSubmissionOptions = {}): UseSubmission
 
   const dismissFileRejection = useCallback((id: string) => {
     setFileRejections((current) => current.filter((rejection) => rejection.id !== id))
+  }, [])
+
+  const loadExample = useCallback((input: { text: string; figures: { filename: string; blob: Blob }[] }) => {
+    setText(input.text)
+    setAttachments(
+      input.figures.map(({ filename, blob }) => ({
+        id: crypto.randomUUID(),
+        file: new File([blob], filename, { type: 'image/png' }),
+        attachmentType: 'figure',
+        mimeType: 'image/png',
+      })),
+    )
+    setFileRejections([])
+    setSubmissionError(null)
   }, [])
 
   const resetForm = useCallback(() => {
@@ -183,6 +199,7 @@ export function useSubmission(options: UseSubmissionOptions = {}): UseSubmission
     removeAttachment,
     fileRejections,
     dismissFileRejection,
+    loadExample,
     phase,
     progress,
     submissionError,

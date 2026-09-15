@@ -14,6 +14,7 @@ import {
   MAX_ATTACHMENTS,
   MAX_PASTED_TEXT_CHARS,
 } from './constants'
+import { ExampleAnalysisCards } from './ExampleAnalysisCards'
 import { PrivacyNotice } from './PrivacyDisclosure'
 import type { FileRejection, PendingAttachment, RateLimitStatus, SubmissionErrorState } from './types'
 import {
@@ -59,6 +60,7 @@ interface SubmissionInterfaceProps {
   onRemoveAttachment: (id: string) => void
   fileRejections: FileRejection[]
   onDismissFileRejection: (id: string) => void
+  onLoadExample: (input: { text: string; figures: { filename: string; blob: Blob }[] }) => void
   submissionError: SubmissionErrorState | null
   onSubmit: () => void
   onResetForm: () => void
@@ -74,6 +76,7 @@ export function SubmissionInterface({
   onRemoveAttachment,
   fileRejections,
   onDismissFileRejection,
+  onLoadExample,
   submissionError,
   onSubmit,
   onResetForm,
@@ -145,6 +148,8 @@ export function SubmissionInterface({
         Paste the AI's written conclusions or interpretation — not the raw data — and Circuit will
         critique it for common analytical errors.
       </p>
+
+      <ExampleAnalysisCards onLoadExample={onLoadExample} />
 
       <form className="mt-6" onSubmit={handleSubmit} noValidate>
         <div
