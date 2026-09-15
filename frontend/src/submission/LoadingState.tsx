@@ -11,16 +11,22 @@ interface LoadingStateProps {
  * bar to stay generic; per-category detail belongs to the report, a later cycle).
  */
 export function LoadingState({ progress }: LoadingStateProps) {
-  const step = progress?.step ?? 0
+  // `progress.step` counts *completed* steps (dispatcher.py emits it once a
+  // step finishes), so the step currently in flight is one past that —
+  // otherwise the bar reads as stuck at "Step 1" through all of context
+  // review and again jumps straight to "complete" once the last reviewer
+  // finishes, before the user ever sees the final step render.
+  const completed = progress?.step ?? 0
   const total = progress?.total ?? PROGRESS_TOTAL_STEPS
-  const pct = Math.min(100, Math.max(4, Math.round((step / total) * 100)))
+  const runningStep = Math.min(completed + 1, total)
+  const pct = Math.min(100, Math.max(4, Math.round((completed / total) * 100)))
 
   return (
     <div className="mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center px-6 py-16">
       <div role="status" aria-live="polite" className="text-center">
         <p className="text-sm font-medium text-slate-700">Reviewing your analysis…</p>
         <p className="mt-1 text-xs text-slate-500">
-          This usually takes a few minutes. Step {Math.max(step, 1)} of {total}.
+          This usually takes a few minutes. Running Step {runningStep} of {total}.
         </p>
       </div>
       <div className="mt-6 w-full max-w-sm overflow-hidden rounded-full bg-slate-200">
