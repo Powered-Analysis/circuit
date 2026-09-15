@@ -8,8 +8,8 @@ import { PRIVACY_CONSENT_STORAGE_KEY } from './constants'
 import { LoadingState } from './LoadingState'
 import { PrivacyDisclosureModal } from './PrivacyDisclosure'
 import { SubmissionInterface } from './SubmissionInterface'
-import { useRateLimit } from './useRateLimit'
-import { useSubmission } from './useSubmission'
+import type { UseRateLimitResult } from './useRateLimit'
+import type { UseSubmissionResult } from './useSubmission'
 
 // Namespaced by user id so "one disclosure per user" (PRD 9) holds on a shared
 // browser — one account acknowledging must not suppress the modal for the next.
@@ -38,15 +38,19 @@ async function recordConsentServerSide(): Promise<void> {
   }
 }
 
+interface SubmissionPageProps {
+  /** Lifted into AppShell so the nav bar can tell whether a report is showing — see AppShell's `showingReport`. */
+  submission: UseSubmissionResult
+  rateLimit: UseRateLimitResult
+}
+
 /**
  * Orchestrates the single-page submission flow: form -> loading -> report,
  * plus first-session privacy gating.
  */
-export function SubmissionPage() {
+export function SubmissionPage({ submission, rateLimit }: SubmissionPageProps) {
   const { user } = useAuth()
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(() => readStoredConsent(user?.id))
-  const rateLimit = useRateLimit()
-  const submission = useSubmission({ onSettled: rateLimit.refetch })
 
   function acknowledgePrivacy() {
     setPrivacyAcknowledged(true)
