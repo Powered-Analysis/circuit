@@ -62,7 +62,12 @@ export function ReportView({ report, onResubmit, onStartNewReview }: ReportViewP
                 >
                   {SEVERITY_TIER_HEADINGS[severity]}
                 </h2>
-                <div className="mt-3 space-y-4">
+                {/*
+                  Two-column card grid from the md breakpoint (Nicky's original
+                  report layout); cards are notification-sized so two fit side by
+                  side in the ~70% report column. Single column on phones.
+                */}
+                <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
                   {entries.map(({ finding, categoryIndex }) => (
                     <FindingCard
                       key={`${finding.error_category}-${categoryIndex}`}

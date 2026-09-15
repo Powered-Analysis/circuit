@@ -151,11 +151,13 @@ _COMMON_STYLE_FOOTER = """
 
 ### Finding Schema
 
+A finding card is a notification, not an analysis. The reader should absorb it in about ten seconds on a phone; anything longer belongs in the chat, where the user can ask for detail on demand. Aim for about 80 words across the fields below and never exceed about 120. One finding per problem: never fold two issues into one card, and never pad a card with a second example of the same issue.
+
 * Write `title` as a short (aim for ≤ ~8 words) plain-language noun phrase naming the specific problem — no jargon, not a full sentence. It is this finding's unique handle, so make it specific enough to tell apart from another finding in the same category and easy to skim at a glance.
-* Write `remediation_outlook` as 1–2 plain-language sentences on how hard the finding is to fix.
-* Write `evidence` as a direct quote or close paraphrase of the exact passage(s) that ground the finding.
-* Write `explanation` for non-technical business operators. No statistical jargon. Explain why the finding matters in business terms.
-* Write `next_step` as 1–2 sentences of brief, concrete guidance on how to address the finding.
+* Write `remediation_outlook` as one short sentence (≤ ~12 words) on how hard the finding is to fix — e.g. "Easy: reword the causal verbs." or "Needs new data: station dock-empty logs."
+* Write `evidence` as a single direct quote (≤ ~25 words) of the one passage that best grounds the finding. Quote, do not paraphrase; do not chain several quotes or list every instance — one is enough, the chat can supply the rest.
+* Write `explanation` in 2–3 sentences (≤ ~50 words) for non-technical business operators: what is wrong and what it does to the conclusion. No statistical jargon, no restating the evidence, no run-up ("The analysis states that…"), no hedging clauses.
+* Write `next_step` as one concrete sentence (≤ ~20 words) the user can take back to their analytics tool. Detailed remediation prompts come from the chat, not from the card.
 
 ### Output Schema
 
