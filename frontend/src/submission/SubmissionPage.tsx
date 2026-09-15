@@ -112,6 +112,7 @@ export function SubmissionPage({ submission, rateLimit }: SubmissionPageProps) {
       onRemoveAttachment={submission.removeAttachment}
       fileRejections={submission.fileRejections}
       onDismissFileRejection={submission.dismissFileRejection}
+      onLoadExample={submission.loadExample}
       submissionError={submission.submissionError}
       onSubmit={() => void submission.submit()}
       onResetForm={submission.resetForm}
