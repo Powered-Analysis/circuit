@@ -10,10 +10,18 @@ cross-origin preflights as if any origin were trusted, and the origin(s) it
 does trust must be the app's real production domain.
 
 Governing spec: refs/circuit-prds/v1/technical_architecture_spec.md, decision
-A-5 (line 495) — "custom domain = **getcircuit.app**... registrar DNS and
-issued TLS certs (apex + `www`)... on the production app `circuit-app`." That
-resolves "the real origin" to `https://getcircuit.app` and
-`https://www.getcircuit.app`.
+A-5 (line 495) still names `getcircuit.app` (apex + `www`) as the custom
+domain, but that text predates Nicky's direct production repoint commit
+(657b8f5, 2026-09-15, "Repoint prod app to beta.getcircuit.app, freeing the
+apex/www for the Framer landing page") — the pinned circuit-prds submodule
+hasn't caught up yet. Treated here as the documented-decision exception to
+the discrepancy protocol (same footing as PR #175's figure-size-ceiling
+fix): the commit is unambiguous, and `app/config.py`'s own comment says it
+plainly — "the app itself lives at beta.getcircuit.app, while
+getcircuit.app / www.getcircuit.app serve the separate Framer landing page
+and never call this API." That resolves "the real origin" to
+`https://beta.getcircuit.app` only; the old apex/www domains are no longer
+trusted callers.
 
 Public interfaces exercised (from the code, not any PR narrative):
 `app.config.Settings.cors_allowed_origins: str` (comma-separated) and its
@@ -57,11 +65,10 @@ def test_default_cors_origins_are_not_wildcard(clean_cors_env):
 
 
 def test_default_cors_origins_are_the_real_production_domain(clean_cors_env):
-    """Tech spec A-5: the real origin is getcircuit.app (apex + www)."""
-    assert Settings().cors_allowed_origins_list == [
-        "https://getcircuit.app",
-        "https://www.getcircuit.app",
-    ]
+    """Nicky's 2026-09-15 domain repoint (657b8f5): the app's real origin is
+    beta.getcircuit.app; the old apex/www domains now serve the separate
+    Framer landing page and are not trusted callers of this API."""
+    assert Settings().cors_allowed_origins_list == ["https://beta.getcircuit.app"]
 
 
 def test_cors_allowed_origins_list_parses_comma_separated_values():
@@ -120,8 +127,28 @@ def test_allowed_production_origin_is_echoed_back():
     response = client.options(
         "/api/submissions",
         headers={
-            "Origin": "https://getcircuit.app",
+            "Origin": "https://beta.getcircuit.app",
             "Access-Control-Request-Method": "POST",
         },
     )
-    assert response.headers.get("access-control-allow-origin") == "https://getcircuit.app"
+    assert response.headers.get("access-control-allow-origin") == "https://beta.getcircuit.app"
+
+
+def test_former_apex_and_www_domains_no_longer_get_cors_access():
+    """Regression guard for the 2026-09-15 domain repoint: getcircuit.app and
+    www.getcircuit.app now serve the separate Framer landing page and, per
+    app/config.py's own comment, "never call this API" — a preflight from
+    either must be treated the same as any other untrusted origin, not
+    grandfathered in from the pre-repoint allowlist."""
+    client = TestClient(app)
+    for origin in ("https://getcircuit.app", "https://www.getcircuit.app"):
+        response = client.options(
+            "/api/submissions",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        assert "access-control-allow-origin" not in {
+            k.lower() for k in response.headers.keys()
+        }, f"{origin} should no longer be a trusted CORS origin"
