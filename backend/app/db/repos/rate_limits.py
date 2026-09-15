@@ -33,21 +33,23 @@ async def check_and_increment(pool: asyncpg.Pool, user_id: UUID) -> RateLimitSta
     pass — Postgres serializes the row-level UPDATE. This also guards the
     "submission at the boundary of UTC midnight" edge case: whichever request
     reaches the row first performs the reset atomically with its own increment.
-    CURRENT_DATE resolves in UTC because the pool pins every session to UTC
-    (see app/db/connection.py).
+    The date is anchored to the UTC calendar explicitly in SQL via
+    (now() at time zone 'utc')::date, so it resolves correctly regardless of
+    session timezone or pooler mode. The pool's session UTC pin (PRD 8, see
+    app/db/connection.py) is retained as defense-in-depth.
     """
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
             INSERT INTO rate_limits (user_id, daily_used, last_reset)
-            VALUES ($1, 1, CURRENT_DATE)
+            VALUES ($1, 1, (now() at time zone 'utc')::date)
             ON CONFLICT (user_id) DO UPDATE
             SET daily_used = CASE
-                    WHEN rate_limits.last_reset < CURRENT_DATE THEN 1
+                    WHEN rate_limits.last_reset < (now() at time zone 'utc')::date THEN 1
                     ELSE rate_limits.daily_used + 1
                 END,
-                last_reset = CURRENT_DATE
-            WHERE (CASE WHEN rate_limits.last_reset < CURRENT_DATE
+                last_reset = (now() at time zone 'utc')::date
+            WHERE (CASE WHEN rate_limits.last_reset < (now() at time zone 'utc')::date
                         THEN 0 ELSE rate_limits.daily_used END)
                   < rate_limits.daily_limit
             RETURNING daily_used, daily_limit
@@ -73,7 +75,10 @@ async def get_status(pool: asyncpg.Pool, user_id: UUID) -> RateLimitStatus:
     so daily_limit — including any operator override — is read live from the DB,
     and computes the effective `used` in SQL (matching check_and_increment's gate)
     so a not-yet-persisted daily reset is reflected without writing one.
-    CURRENT_DATE resolves in UTC via the pool's pinned session timezone.
+    The date is anchored to the UTC calendar explicitly in SQL via
+    (now() at time zone 'utc')::date, so it resolves correctly regardless of
+    session timezone or pooler mode; the pool's session UTC pin is retained as
+    defense-in-depth.
     """
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -81,7 +86,7 @@ async def get_status(pool: asyncpg.Pool, user_id: UUID) -> RateLimitStatus:
             INSERT INTO rate_limits (user_id) VALUES ($1)
             ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
             RETURNING daily_limit,
-                      CASE WHEN last_reset < CURRENT_DATE THEN 0 ELSE daily_used END AS used
+                      CASE WHEN last_reset < (now() at time zone 'utc')::date THEN 0 ELSE daily_used END AS used
             """,
             user_id,
         )

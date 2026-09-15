@@ -44,7 +44,7 @@ fly secrets set DATABASE_URL='<supabase-postgres-connection-string>' -a circuit-
 
 | Secret | Where the value comes from |
 |---|---|
-| `DATABASE_URL` | Supabase project → Settings → Database → Connection string (the pooled/session connection string for the staging Supabase project). Required — the app calls `asyncpg.create_pool` on startup and won't boot without it. |
+| `DATABASE_URL` | Supabase project → Settings → Database → Connection string — use the **Session pooler** string (host `...pooler.supabase.com`, port 5432) for the staging Supabase project, same rule `docs/team/ops.md` gives for CI's `DATABASE_URL` (GitHub-hosted runners lack IPv6 egress and Supabase's direct-connection host is IPv6-only). The app is also safe under the transaction pooler (port 6543) as of #251 — the statement cache is disabled and rate-limit date resolution is anchored in SQL — but the session pooler string remains the recommendation. Required — the app calls `asyncpg.create_pool` on startup and won't boot without it. |
 
 Provision (or upgrade) the schema against that same database, with
 `DATABASE_URL` set in your own shell to the value above:
