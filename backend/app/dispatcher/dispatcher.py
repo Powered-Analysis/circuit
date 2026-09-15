@@ -450,6 +450,10 @@ async def dispatch(
         if context_result.status != ContextStatus.extraction_error:
             # A corrupt/unreadable attachment is user-supplied bad input, not a system
             # failure to alert on (PRD 11) — skip the operator page for extraction_error.
+            logger.warning(
+                "context reviewer failed (request_id=%s, status=%s, latency_ms=%s): %s",
+                inp.request_id, context_result.status.value, context_result.latency_ms, context_result.error_detail,
+            )
             notifier.context_failed(inp.request_id, context_result)  # PRD 11 — submission-fatal: context reviewer failed to run
         # Execution failure (timeout/api_error/schema_error/extraction_error), not a content
         # rejection — the `error` event is the SSE contract's distinct non-rejection failure channel.
@@ -509,6 +513,11 @@ async def dispatch(
         result = await _run_reviewer_with_timeout(
             category, reviewer, critique_input, settings.reviewer_timeout_seconds
         )
+        if result.status in _TERMINAL_REVIEWER_STATUSES:
+            logger.warning(
+                "reviewer failed (request_id=%s, category=%s, status=%s, latency_ms=%s): %s",
+                inp.request_id, category.value, result.status.value, result.latency_ms, result.error_detail,
+            )
         # Best-effort, same rationale as the context_log write above: a
         # reviewer_log write failure must not take down the whole review when
         # the reviewer itself already produced a usable result (PRD 4's "the
@@ -558,6 +567,11 @@ async def dispatch(
         inp.request_id, session_id, reviewer_results, review_notices=context_result.review_notices
     )
     latency_ms_total = int((time.monotonic() - wall_start) * 1000)
+
+    logger.info(
+        "review complete (request_id=%s, verdict=%s, categories_completed=%s, categories_unavailable=%s, latency_ms=%s)",
+        inp.request_id, report.verdict.value, len(successful), len(failed), latency_ms_total,
+    )
 
     await finalize_critique_log(pool, report, latency_ms_token or 0, latency_ms_total)
 
