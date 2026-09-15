@@ -1,0 +1,45 @@
+# Circuit backend — production app.
+# See docs/engineering/deploy-runbook-prod.md for one-time provisioning
+# (fly secrets set / first deploy) and refs/circuit-prds
+# v1/technical_architecture_spec.md § "Hosting and Deployment" for the
+# rationale behind every value below. `circuit-app` itself is already
+# provisioned (IPv4/IPv6, DNS, TLS certs for getcircuit.app / www.getcircuit.app
+# — see issue #25 / decision D-7), so there is no `fly apps create` step here.
+# Otherwise identical to fly.toml (staging) — the v1 Machine spec is the same
+# in both environments per the tech spec's "v1 Machine Specification".
+app = "circuit-app"
+primary_region = "iad"
+
+[env]
+  # Non-secret Workload Identity Federation config (see docs/engineering/deploy-runbook-prod.md).
+  # The federation IDs themselves are set per-deploy via `fly secrets`, not here.
+  ANTHROPIC_IDENTITY_TOKEN_FILE = "/tmp/anthropic-identity-token"
+  FLY_OIDC_AUDIENCE = "https://api.anthropic.com"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus     = 1
+  memory   = "512mb"
+
+[http_service]
+  internal_port       = 8080
+  auto_stop_machines  = "off"    # never suspend/stop on idle — run perpetually
+  auto_start_machines = false
+  min_machines_running = 1
+  # No [[mounts]] block → no persistent Volume. All durable state lives in
+  # Supabase; the Machine's rootfs is disposable (see spec § v1 Machine Specification).
+
+  [[http_service.checks]]
+    grace_period  = "10s"
+    interval      = "15s"
+    timeout       = "5s"
+    method        = "GET"
+    path          = "/health"
+
+[deploy]
+  # A single Machine has no HA in v1 (spec: "No high availability in v1") —
+  # a rolling strategy assumes a second Machine to roll onto, which we don't have.
+  strategy = "immediate"

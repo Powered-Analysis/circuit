@@ -1,0 +1,171 @@
+# Deploy runbook — Fly.io production
+
+Copy-pasteable provisioning steps for the Circuit **production** app,
+`circuit-app`, serving `getcircuit.app` / `www.getcircuit.app`. This is
+**Nicky-run**, for the same reason `deploy-runbook.md` (staging) is: the
+engineer has no Fly credentials. Governing spec:
+`refs/circuit-prds/v1/technical_architecture_spec.md` § "Hosting and
+Deployment" and § "Required Secrets and Environment Variables".
+
+Unlike staging, `circuit-app` is **already provisioned** — Nicky pre-created
+it before C15 (#25, decision D-7): shared IPv4 `66.241.125.121`, dedicated
+IPv6 `2a09:8280:1::17e:fffd:0`, registrar DNS for
+`getcircuit.app`/`www.getcircuit.app` already propagated, and TLS certs
+already showing `Issued` in `fly certs list -a circuit-app`. So there is no
+`fly apps create` step and no DNS/cert step here — everything below is what's
+left: pinning the Machine count, secrets, and the first deploy.
+
+## 1. Pin the Machine count
+
+```bash
+fly scale count 1 -a circuit-app
+```
+
+Same reasoning as staging (`deploy-runbook.md` § 1): Circuit's session store
+(`app/dispatcher/session_store.py`) is in-memory and process-local, so a
+second Machine can receive a Stream B chat request for a submission it never
+ran. Fly's default first-deploy provisioning stands up 2 Machines for HA;
+this sets the target count to 1 before that first deploy happens.
+
+## 2. A dedicated production Supabase project
+
+Production needs its **own** Supabase project — not `circuit-staging`'s and
+not the CI-only `circuit-ci` project (#70) — for the same isolation reason
+#70 gave for keeping those two apart: real user accounts and submissions
+must never mix with staging demo data or agent-run test writes. If it
+doesn't exist yet, create it now the same way the staging and CI projects
+were created.
+
+Set `DATABASE_URL` before the first deploy — the container warms its
+Postgres pool at startup and won't boot without it:
+
+```bash
+fly secrets set DATABASE_URL='<prod-supabase-postgres-connection-string>' -a circuit-app
+```
+
+| Secret | Where the value comes from |
+|---|---|
+| `DATABASE_URL` | The **production** Supabase project → Settings → Database → Connection string — use the Session pooler string (host `...pooler.supabase.com`, port 5432), same reasoning as `deploy-runbook.md` § 2: Circuit is one long-lived process with its own connection pool, not a burst of short-lived stateless callers. |
+
+Apply the schema to that same database before the first deploy:
+
+```bash
+psql "$DATABASE_URL" -f backend/app/db/schema.sql
+```
+
+`schema.sql` is idempotent and additive-only — safe to re-run on every later
+deploy that adds columns or tables, same as staging.
+
+### 2a. Anthropic auth — two modes, pick one
+
+Same two modes as staging (`deploy-runbook.md` § 2a). Repeat whichever one
+you chose there, targeting `-a circuit-app` instead of `-a circuit-staging`:
+
+**Mode A — static API key:**
+
+```bash
+fly secrets set ANTHROPIC_API_KEY='<anthropic-api-key>' -a circuit-app
+```
+
+**Mode B — Workload Identity Federation:** if staging already has a
+federation rule, its Subject (`sub`) claim matcher is scoped to
+`<org>:circuit-staging:*` and will **not** match tokens minted by
+`circuit-app` — Fly's `sub` claim is `org:app:machine_name`, so a rule
+pinned to one app doesn't cover a different one. In the Claude Console
+(Settings → Workload identity), either add a second federation rule scoped
+to `<org>:circuit-app:*`, or widen the existing rule's subject prefix to
+`<org>:*` to cover every app in the org. Then:
+
+```bash
+fly secrets set \
+  ANTHROPIC_FEDERATION_RULE_ID='fdrl_…' \
+  ANTHROPIC_ORGANIZATION_ID='<org-uuid>' \
+  ANTHROPIC_SERVICE_ACCOUNT_ID='svac_…' \
+  -a circuit-app
+# Only if the federation rule covers more than one workspace:
+fly secrets set ANTHROPIC_WORKSPACE_ID='wrkspc_…' -a circuit-app
+```
+
+Do **not** set `ANTHROPIC_API_KEY` in this mode — see `deploy-runbook.md`
+§ 2a step 4 for why (a set `ANTHROPIC_API_KEY`, even empty, outranks
+federation and silently shadows it).
+
+### 2b. Supabase keys
+
+```bash
+fly secrets set SUPABASE_URL='<prod-supabase-project-url>' -a circuit-app
+fly secrets set SUPABASE_PUBLISHABLE_KEY='<sb_publishable_…>' -a circuit-app
+fly secrets set SUPABASE_SECRET_KEY='<sb_secret_…>' -a circuit-app
+```
+
+Values from the **production** Supabase project → Settings → API keys — not
+staging's. Create the same two Storage buckets in that project, for the same
+reason as `deploy-runbook.md` § 2b: a missing bucket silently no-ops
+attachment uploads and 404s report permalinks, with no runtime error.
+
+```bash
+fly secrets set SUPABASE_STORAGE_BUCKET='submission-attachments' -a circuit-app  # optional; matches the default
+fly secrets set SUPABASE_REPORTS_BUCKET='reports' -a circuit-app  # optional; matches the default
+```
+
+## 3. CORS needs no change
+
+`CORS_ALLOWED_ORIGINS` (`app/config.py`) already fails closed to
+`https://getcircuit.app,https://www.getcircuit.app` — the real production
+origin, shipped in #142. Nothing to set here.
+
+## 4. First deploy
+
+This first deploy is a one-time manual bring-up, not routed through the
+existing `.github/workflows/deploy.yml` — that workflow's `flyctl deploy`
+targets `fly.toml` (`app = "circuit-staging"`) and reads staging's
+`VITE_SUPABASE_*` GitHub Actions secrets, so running it as-is would rebuild
+the frontend against staging's Supabase project and deploy it to staging,
+not production. A dedicated `fly.prod.toml` now lives at the repo root —
+identical Machine spec to `fly.toml` (the tech spec mandates the same v1
+single-Machine, 512 MB, no-HA config for both environments), just
+`app = "circuit-app"` — so the one-time deploy is:
+
+```bash
+flyctl deploy --config fly.prod.toml --remote-only \
+  --build-arg GIT_SHA="$(git rev-parse HEAD)" \
+  --build-arg VITE_SUPABASE_URL='<prod-supabase-project-url>' \
+  --build-arg VITE_SUPABASE_PUBLISHABLE_KEY='<prod-sb_publishable_…>'
+```
+
+Run this from a checkout of the exact commit on `main` you want live in
+production — `git rev-parse HEAD` records that commit as `GIT_SHA`, the same
+value `app/version.py` stamps on every submission. Use the **production**
+Supabase project's URL/publishable key here, not staging's: Vite inlines
+these into the JS bundle at build time, so they must arrive as build args
+rather than Fly secrets (see `deploy-runbook.md` § 2c for why).
+
+**Automating this going forward is a separate, still-open decision.** C15's
+closing comment (#25) already flagged whether production should auto-deploy
+on every push to `main` (like staging does today) or stay on a manual /
+`workflow_dispatch` trigger, and Nicky hasn't picked one yet. Resolving it
+means adding or editing a `.github/workflows/*.yml`, which per the operating
+agreement's "Workflow files are Nicky-applied" rule can't be pushed by the
+engineer regardless of which way it's decided. This runbook only covers the
+one-time manual bring-up; pick a trigger strategy separately when ready to
+wire up continuous deploys.
+
+## 5. Verify
+
+```bash
+curl -s https://getcircuit.app/health
+curl -s https://www.getcircuit.app/health
+fly status -a circuit-app
+fly certs check getcircuit.app -a circuit-app
+fly certs check www.getcircuit.app -a circuit-app
+```
+
+Expect `{"status":"ok"}` from both health checks, exactly one Machine listed
+as `started` in `fly status` (see § 1 — more than one means the
+single-Machine session-store assumption no longer holds), and both certs
+reporting the domain now resolves and validates — they only reach that state
+once a Machine is actually serving traffic (#25's D-7 note: showing `Issued`
+before this point is expected, not a bug). If `/health` doesn't respond,
+`fly logs -a circuit-app` is the first place to look, same as staging's § 4 —
+a missing `DATABASE_URL` shows up there as a pool-creation failure at
+startup.
