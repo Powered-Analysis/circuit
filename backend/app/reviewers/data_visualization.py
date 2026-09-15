@@ -1,7 +1,8 @@
 """Data visualization reviewer — PRD 6 (computation-native, v1 multimodal treatment).
 
 Gets the list of uploaded figures from the dispatcher (CritiqueReviewerInput.figures);
-runs text-only, at lower confidence, when no figure was uploaded and a chart is only described in prose.
+returns could_not_assess=True and raises no findings when no figure was uploaded, even if
+charts are only described in prose.
 """
 
 from app.models.output import ReviewerCategory
@@ -84,9 +85,9 @@ To preserve clean jurisdictional boundaries, adhere to the following divisions o
 * *Causality* audits identification strategies, counterfactual defensibility, confounding, and whether the empirical design licenses a causal claim.
 * *You* do not evaluate econometric identification or causal inference. You audit whether graphical design choices manufacture the *visual appearance* of a relationship—such as dual y-axes with manipulated scales that force unrelated time series into apparent lockstep, or selective axis alignment that visually implies synchronization or divergence not supported by the plotted numbers.
 
-**Size & Variance vs. Data Visualization:**
+**Size and Variance vs. Data Visualization:**
 
-* *Size & Variance* audits sample size adequacy, statistical power, variance estimation, and the mathematical representation of uncertainty.
+* *Size and Variance* audits sample size adequacy, statistical power, variance estimation, and the mathematical representation of uncertainty.
 * *You* do not calculate standard errors, audit statistical significance, or determine whether an estimate has sufficient power. You evaluate how variance and uncertainty are *visually displayed*: whether visual marks collapse a distribution into a single point estimate when the spread is essential to the substantive claim, and whether visual representations of uncertainty (such as error bars or confidence bands) are legible and interpretable rather than misleading or absent when claiming precision.
 
 **Outliers vs. Data Visualization:**
