@@ -28,6 +28,11 @@ export function LoadingState({ progress }: LoadingStateProps) {
         <p className="mt-1 text-xs text-slate-500">
           This usually takes a few minutes. Running Step {runningStep} of {total}.
         </p>
+        <p className="mt-3 text-xs text-slate-500">
+          Keep this tab open until the review finishes. Closing it, navigating away, or losing
+          your connection will end the review and use one of your daily critiques, with no way
+          to resume it.
+        </p>
       </div>
       <div className="mt-6 w-full max-w-sm overflow-hidden rounded-full bg-slate-200">
         <div
