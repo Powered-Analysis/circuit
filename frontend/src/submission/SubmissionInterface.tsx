@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from 'react'
 
+import { AttachmentPreview } from './AttachmentPreview'
 import {
   ACCEPTED_FIGURE_MIME_TYPES,
   ACCEPTED_REPORT_MIME_TYPES,
@@ -84,6 +85,7 @@ export function SubmissionInterface({
   rateLimit,
 }: SubmissionInterfaceProps) {
   const [isDragOver, setIsDragOver] = useState(false)
+  const [previewAttachment, setPreviewAttachment] = useState<PendingAttachment | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Re-render each minute so the reset countdown (PRD 8) stays live while the page sits open.
@@ -220,8 +222,22 @@ export function SubmissionInterface({
                   key={attachment.id}
                   className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 py-1 pl-3 pr-1 text-xs text-slate-700"
                 >
-                  {attachment.attachmentType === 'figure' ? <FigureIcon /> : <ReportIcon />}
-                  <span className="max-w-[12rem] truncate">{attachment.file.name}</span>
+                  {attachment.attachmentType === 'figure' ? (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewAttachment(attachment)}
+                      aria-label={`Preview ${attachment.file.name}`}
+                      className="flex min-w-0 items-center gap-2 rounded-sm text-slate-700 hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
+                    >
+                      <FigureIcon />
+                      <span className="max-w-[12rem] truncate">{attachment.file.name}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <ReportIcon />
+                      <span className="max-w-[12rem] truncate">{attachment.file.name}</span>
+                    </>
+                  )}
                   <span className="text-slate-500">{formatBytes(attachment.file.size)}</span>
                   <button
                     type="button"
@@ -323,6 +339,14 @@ export function SubmissionInterface({
           </p>
         )}
       </form>
+
+      {previewAttachment && (
+        <AttachmentPreview
+          file={previewAttachment.file}
+          filename={previewAttachment.file.name}
+          onClose={() => setPreviewAttachment(null)}
+        />
+      )}
     </div>
   )
 }
