@@ -26,6 +26,17 @@ the DB-backed tests appended to test_critique_log_lifecycle.py; #214
 (prompts provenance registry) -> its own real-DB behavioral suite in
 test_prompts_provenance.py.
 
-No pins are currently open. The next divergence found re-populates this file.
+A sixth pin -- PR #270's extraction_error refund vs. PRD 4a's user-fault
+classification -- was resolved on PR #271's review (2026-09-15) by CPO
+arbitration rather than a code fix: Nicky ruled the refund is canonical
+(the code's existing behavior stands), not the pinned assertion. Per
+docs/team/sdet.md's revision procedure, that resolves the pin by adjusting
+it to the arbitrated behavior; it is no longer a discrepancy, so it has
+moved out of this register into a plain passing test,
+`test_extraction_error_refunds_the_reservation` in
+test_rate_limit_refund_dispatch.py. PRD 4a's prose still needs updating to
+match -- tracked in issue #273 (filed alongside this revision) for the PM.
+
+No pins are currently open. The next divergence found adds one.
 """
 from __future__ import annotations
