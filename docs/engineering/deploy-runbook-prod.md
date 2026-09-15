@@ -1,31 +1,67 @@
 # Deploy runbook — Fly.io production
 
 Copy-pasteable provisioning steps for the Circuit **production** app,
-`circuit-app`, serving `getcircuit.app` / `www.getcircuit.app`. This is
-**Nicky-run**, for the same reason `deploy-runbook.md` (staging) is: the
-engineer has no Fly credentials. Governing spec:
+`circuit-app`, serving `beta.getcircuit.app`. This is **Nicky-run**, for the
+same reason `deploy-runbook.md` (staging) is: the engineer has no Fly
+credentials. Governing spec:
 `refs/circuit-prds/v1/technical_architecture_spec.md` § "Hosting and
 Deployment" and § "Required Secrets and Environment Variables".
 
+`getcircuit.app` / `www.getcircuit.app` are the separate Framer marketing
+landing page, not this app — `circuit-app` lives at the `beta` subdomain so
+the two can be deployed and DNS-managed independently.
+
 Unlike staging, `circuit-app` is **already provisioned** — Nicky pre-created
 it before C15 (#25, decision D-7): shared IPv4 `66.241.125.121`, dedicated
-IPv6 `2a09:8280:1::17e:fffd:0`, registrar DNS for
-`getcircuit.app`/`www.getcircuit.app` already propagated, and TLS certs
-already showing `Issued` in `fly certs list -a circuit-app`. So there is no
-`fly apps create` step and no DNS/cert step here — everything below is what's
-left: pinning the Machine count, secrets, and the first deploy.
+IPv6 `2a09:8280:1::17e:fffd:0`. Registrar DNS for `beta.getcircuit.app` (`A`
+to the shared IPv4, `AAAA` to the dedicated IPv6, per `fly certs add`'s
+recommended setup) and the Fly cert for that hostname are provisioned
+separately — see § 0. So there is no `fly apps create` step here — everything
+below is what's left: the `beta` cert/DNS, pinning the Machine count,
+secrets, and the first deploy.
+
+## 0. DNS and cert for `beta.getcircuit.app`
+
+```bash
+fly certs add beta.getcircuit.app -a circuit-app
+```
+
+This prints the DNS records to add at the registrar — currently:
+
+```
+A    beta.getcircuit.app → 66.241.125.121
+AAAA beta.getcircuit.app → 2a09:8280:1::17e:fffd:0
+```
+
+Add both records, then poll until the cert validates:
+
+```bash
+fly certs check beta.getcircuit.app -a circuit-app
+```
+
+`getcircuit.app` / `www.getcircuit.app` DNS and any Fly certs for those
+hostnames belong to the Framer landing page, not `circuit-app` — don't point
+them at Fly, and remove any stale Fly certs for them
+(`fly certs remove getcircuit.app -a circuit-app`, same for `www`) once the
+landing page is live there.
 
 ## 1. Pin the Machine count
 
-```bash
-fly scale count 1 -a circuit-app
-```
+Unlike staging (`deploy-runbook.md` § 1), `circuit-app` has never been
+deployed yet, so `fly scale count 1 -a circuit-app` has nothing to scale —
+it reads existing Machine config to know the process group, and errors with
+"No machines configured for this app" when none exist. There's nothing to
+run in this section by itself; instead, the first deploy in § 4 passes
+`--ha=false`, which is Fly's flag for forcing a single Machine on an app's
+very first deploy rather than the default 2-Machine HA provisioning.
 
-Same reasoning as staging (`deploy-runbook.md` § 1): Circuit's session store
+Same reasoning as staging: Circuit's session store
 (`app/dispatcher/session_store.py`) is in-memory and process-local, so a
 second Machine can receive a Stream B chat request for a submission it never
-ran. Fly's default first-deploy provisioning stands up 2 Machines for HA;
-this sets the target count to 1 before that first deploy happens.
+ran. After the first deploy, confirm the count actually landed at 1 with
+`fly status -a circuit-app` (see § 5); if it's ever more than 1 on a later
+deploy, `fly scale count 1 -a circuit-app` works fine at that point, since a
+Machine now exists to read config from.
 
 ## 2. A dedicated production Supabase project
 
@@ -111,8 +147,8 @@ fly secrets set SUPABASE_REPORTS_BUCKET='reports' -a circuit-app  # optional; ma
 ## 3. CORS needs no change
 
 `CORS_ALLOWED_ORIGINS` (`app/config.py`) already fails closed to
-`https://getcircuit.app,https://www.getcircuit.app` — the real production
-origin, shipped in #142. Nothing to set here.
+`https://beta.getcircuit.app` — the real production app origin. Nothing to
+set here.
 
 ## 4. First deploy
 
@@ -127,11 +163,15 @@ single-Machine, 512 MB, no-HA config for both environments), just
 `app = "circuit-app"` — so the one-time deploy is:
 
 ```bash
-flyctl deploy --config fly.prod.toml --remote-only \
+flyctl deploy --config fly.prod.toml --remote-only --ha=false \
   --build-arg GIT_SHA="$(git rev-parse HEAD)" \
   --build-arg VITE_SUPABASE_URL='<prod-supabase-project-url>' \
   --build-arg VITE_SUPABASE_PUBLISHABLE_KEY='<prod-sb_publishable_…>'
 ```
+
+`--ha=false` is what actually pins the Machine count to 1 on this first
+deploy (see § 1) — without it, Fly's default first-deploy behavior stands up
+2 Machines for HA, which Circuit's in-memory session store can't tolerate.
 
 Run this from a checkout of the exact commit on `main` you want live in
 production — `git rev-parse HEAD` records that commit as `GIT_SHA`, the same
@@ -153,19 +193,22 @@ wire up continuous deploys.
 ## 5. Verify
 
 ```bash
-curl -s https://getcircuit.app/health
-curl -s https://www.getcircuit.app/health
+curl -s https://beta.getcircuit.app/health
 fly status -a circuit-app
-fly certs check getcircuit.app -a circuit-app
-fly certs check www.getcircuit.app -a circuit-app
+fly certs check beta.getcircuit.app -a circuit-app
 ```
 
-Expect `{"status":"ok"}` from both health checks, exactly one Machine listed
+Expect `{"status":"ok"}` from the health check, exactly one Machine listed
 as `started` in `fly status` (see § 1 — more than one means the
-single-Machine session-store assumption no longer holds), and both certs
-reporting the domain now resolves and validates — they only reach that state
+single-Machine session-store assumption no longer holds), and the cert
+reporting the domain now resolves and validates — it only reaches that state
 once a Machine is actually serving traffic (#25's D-7 note: showing `Issued`
 before this point is expected, not a bug). If `/health` doesn't respond,
 `fly logs -a circuit-app` is the first place to look, same as staging's § 4 —
 a missing `DATABASE_URL` shows up there as a pool-creation failure at
 startup.
+
+Separately, verify the Framer landing page is live at `getcircuit.app` /
+`www.getcircuit.app` — that's outside this runbook's scope (Framer handles
+its own DNS/cert setup), but both domains resolving to something is worth a
+quick sanity check while you're here.

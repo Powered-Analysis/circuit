@@ -65,13 +65,15 @@ class Settings(BaseSettings):
     frontend_dist_dir: str = ""
 
     # Comma-separated list of origins allowed by CORS. Defaults to the prod
-    # frontend origins (getcircuit.app — tech spec § Hosting and Deployment) —
-    # fail-closed rather than "*". In prod the SPA is served same-origin (see
-    # app/main.py), so this mainly guards against other sites' JS calling the
-    # API; it's defense-in-depth, not the primary access control. Local,
-    # cross-origin dev (the Vite dev server or the file:// test harness) must
-    # widen this via the CORS_ALLOWED_ORIGINS env var — see backend/.env.example.
-    cors_allowed_origins: str = "https://getcircuit.app,https://www.getcircuit.app"
+    # frontend origin — the app itself lives at beta.getcircuit.app, while
+    # getcircuit.app / www.getcircuit.app serve the separate Framer landing
+    # page and never call this API — fail-closed rather than "*". In prod the
+    # SPA is served same-origin (see app/main.py), so this mainly guards
+    # against other sites' JS calling the API; it's defense-in-depth, not the
+    # primary access control. Local, cross-origin dev (the Vite dev server or
+    # the file:// test harness) must widen this via the CORS_ALLOWED_ORIGINS
+    # env var — see backend/.env.example.
+    cors_allowed_origins: str = "https://beta.getcircuit.app"
 
     @property
     def cors_allowed_origins_list(self) -> list[str]:
