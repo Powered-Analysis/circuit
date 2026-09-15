@@ -16,10 +16,18 @@ async def get_pool() -> asyncpg.Pool:
             min_size=2,
             max_size=10,
             command_timeout=30,
-            # Pin every session to UTC so CURRENT_DATE / date casts resolve on the
-            # UTC calendar regardless of the cluster's default timezone. The rate
-            # limiter (PRD 8) resets on a 00:00 UTC boundary keyed off a plain
-            # DATE column, and local dev Postgres isn't guaranteed to be UTC.
+            # Under Supabase's transaction pooler a client connection's consecutive
+            # transactions can land on different backends, so asyncpg's per-connection
+            # cache of named prepared statements goes stale (the second backend never
+            # saw the Parse). Disabling it costs one extra Parse per query — negligible
+            # at Circuit's volume — and makes the pool safe under either pooler mode.
+            statement_cache_size=0,
+            # Pin every session to UTC as defense-in-depth for session/direct
+            # connections. Under the transaction pooler this session GUC isn't
+            # guaranteed to apply, so the rate limiter (PRD 8) also anchors its
+            # UTC-calendar date resolution explicitly in SQL via
+            # (now() at time zone 'utc')::date (see rate_limits.py) rather than
+            # relying on this pin alone.
             server_settings={"timezone": "UTC"},
         )
     return _pool

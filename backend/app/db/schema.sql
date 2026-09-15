@@ -386,3 +386,12 @@ ALTER TABLE submission_attachments ALTER COLUMN original_filename DROP NOT NULL;
 -- to allow that post-scrub state. Dropping a constraint that's already dropped is a
 -- no-op, so this is safe to re-run.
 ALTER TABLE chat_log ALTER COLUMN content DROP NOT NULL;
+
+-- rate_limits.last_reset default: anchors to the UTC calendar date explicitly
+-- (matching app/db/repos/rate_limits.py) rather than relying on the session's
+-- `timezone` GUC, which isn't guaranteed under Supabase's transaction pooler
+-- (issue #251). This keeps get_status's self-registration INSERT — which
+-- relies on this column default rather than an explicit value — correct under
+-- that pooler mode too. Re-running SET DEFAULT with the same value is a
+-- no-op, so it's safe to re-apply.
+ALTER TABLE rate_limits ALTER COLUMN last_reset SET DEFAULT (now() at time zone 'utc')::date;

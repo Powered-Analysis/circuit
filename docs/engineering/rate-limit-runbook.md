@@ -47,9 +47,14 @@ The documented fallback for the not-yet-built scheduled 00:00 UTC reset job:
 
 ```sql
 UPDATE rate_limits
-SET daily_used = 0, last_reset = CURRENT_DATE
-WHERE last_reset < CURRENT_DATE;
+SET daily_used = 0, last_reset = (now() at time zone 'utc')::date
+WHERE last_reset < (now() at time zone 'utc')::date;
 ```
+
+`(now() at time zone 'utc')::date` anchors the boundary to the UTC calendar
+regardless of your psql session's timezone (matching the app's own
+`rate_limits` queries, issue #251), so this resets exactly the rows that are
+stale as of 00:00 UTC even when run from a non-UTC shell.
 
 Run this if the scheduled reset job fails or hasn't been deployed yet. Note
 that even without this job running, the atomic check-and-increment performs
