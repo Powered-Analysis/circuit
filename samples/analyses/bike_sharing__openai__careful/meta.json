@@ -1,0 +1,31 @@
+{
+ "id": "bike_sharing__openai__careful",
+ "provider": "openai",
+ "model": "gpt-5-mini",
+ "dataset": "bike_sharing",
+ "dataset_files": [
+  "bike_sharing_day.csv"
+ ],
+ "careful_variant": true,
+ "system_prompt_file": "system.md",
+ "system_prompt_sha": "0bd6eba42b0a",
+ "user_prompt_sha": "5ee5fde72680",
+ "started_at": "2026-09-14T15:11:49.161946+00:00",
+ "elapsed_s": 248.9,
+ "figures": [
+  "avg_by_weathersit.png",
+  "avg_by_weekday.png",
+  "daily_counts_timeseries.png",
+  "observed_vs_fitted.png",
+  "pred_vs_temp.png",
+  "temp_effect_cas_reg.png",
+  "weekday_season_heatmap.png"
+ ],
+ "report_chars": 12509,
+ "python_calls": 6,
+ "usage": {
+  "input_tokens": 60333,
+  "output_tokens": 12385
+ },
+ "rounds": 6
+}

@@ -1,0 +1,29 @@
+{
+ "id": "bike_sharing__gpt-5.6-terra__careful",
+ "provider": "openai",
+ "model": "gpt-5.6-terra",
+ "effort": "medium",
+ "dataset": "bike_sharing",
+ "dataset_files": [
+  "bike_sharing_day.csv"
+ ],
+ "careful_variant": true,
+ "system_prompt_file": "system.md",
+ "system_prompt_sha": "0bd6eba42b0a",
+ "user_prompt_sha": "5ee5fde72680",
+ "started_at": "2026-09-14T16:03:43.406829+00:00",
+ "elapsed_s": 151.3,
+ "figures": [
+  "01_daily_demand_weather.png",
+  "02_adjusted_weather_temperature.png",
+  "03_peak_risk_rider_mix.png",
+  "04_growth_forecast.png"
+ ],
+ "report_chars": 12399,
+ "python_calls": 8,
+ "usage": {
+  "input_tokens": 86569,
+  "output_tokens": 10294
+ },
+ "rounds": 8
+}

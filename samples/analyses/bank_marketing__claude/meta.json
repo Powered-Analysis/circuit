@@ -1,0 +1,64 @@
+{
+ "id": "bank_marketing__claude",
+ "provider": "claude",
+ "model": "claude-haiku-4-5",
+ "dataset": "bank_marketing",
+ "dataset_files": [
+  "bank_marketing.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system_claude_cli.md",
+ "system_prompt_sha": "8ea8cd68cd36",
+ "user_prompt_sha": "25ae81ff2151",
+ "started_at": "2026-09-14T15:14:35.663286+00:00",
+ "elapsed_s": 238.9,
+ "figures": [
+  "01_duration_impact.png",
+  "02_key_factors.png",
+  "03_timing_impact.png",
+  "04_segments.png",
+  "05_campaign_frequency.png",
+  "06_contact_type.png"
+ ],
+ "report_chars": 11040,
+ "python_calls": null,
+ "usage": {
+  "input_tokens": 83,
+  "cache_creation_input_tokens": 34289,
+  "cache_read_input_tokens": 256065,
+  "output_tokens": 23434,
+  "output_tokens_details": {
+   "thinking_tokens": 890
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 34289,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "not_available",
+  "iterations": [
+   {
+    "input_tokens": 10,
+    "output_tokens": 3844,
+    "cache_read_input_tokens": 41390,
+    "cache_creation_input_tokens": 8513,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 8513
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard"
+ },
+ "total_cost_usd": 0.2114375,
+ "num_turns": 9,
+ "tool_calls": 8,
+ "session_id": "47e34839-1273-49f1-82cd-0ab0d0738514",
+ "stderr_tail": "",
+ "returncode": 0
+}

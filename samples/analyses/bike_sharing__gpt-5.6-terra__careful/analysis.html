@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.37">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>analysis</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="analysis_files/libs/clipboard/clipboard.min.js"></script>
+<script src="analysis_files/libs/quarto-html/quarto.js" type="module"></script>
+<script src="analysis_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="analysis_files/libs/quarto-html/popper.min.js"></script>
+<script src="analysis_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="analysis_files/libs/quarto-html/anchor.min.js"></script>
+<link href="analysis_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="analysis_files/libs/quarto-html/quarto-syntax-highlighting-7f8f88aac4f3542376d5c11b86a4c14d.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="analysis_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="analysis_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="analysis_files/libs/bootstrap/bootstrap-138a6193a3bd40baf1e627da441a4734.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+
+
+</head>
+
+<body class="fullcontent quarto-light">
+
+<div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
+
+<main class="content" id="quarto-document-content">
+
+
+
+
+<section id="bike-share-daily-demand-analysis-20112012" class="level1">
+<h1>Bike-share daily demand analysis: 2011–2012</h1>
+<section id="executive-takeaways" class="level2">
+<h2 class="anchored" data-anchor-id="executive-takeaways">Executive takeaways</h2>
+<ol type="1">
+<li><p><strong>Weather materially affects demand, especially wet-weather days.</strong> After accounting for season, year, temperature, humidity, wind, and day type, mist/cloud reduces daily rentals by an estimated <strong>9%</strong> versus clear conditions; light rain/snow reduces them by <strong>62%</strong>. The latter estimate is based on only 21 days, so it is directionally strong but less precise.</p></li>
+<li><p><strong>Temperature is the largest regular weather driver.</strong> Holding the other model inputs constant, a <strong>10°C increase from 10°C to 20°C</strong> is associated with <strong>84% more rentals</strong> (95% confidence interval: <strong>69%–99%</strong>). The relationship flattens around <strong>26°C</strong>, so it should not be extrapolated as a constant “per 10°C” rule.</p></li>
+<li><p><strong>Demand grew extremely quickly.</strong> Annual rentals rose from <strong>1.243 million in 2011</strong> to <strong>2.050 million in 2012</strong>—a raw increase of <strong>64.9%</strong>. Adjusting statistically for observed weather, season, and calendar composition still leaves an estimated <strong>55.1% increase</strong> in typical daily demand (95% CI: <strong>45.5%–65.3%</strong>).</p></li>
+<li><p><strong>A mechanical 2013 planning case is ~3.18 million annual rentals</strong> (about <strong>8,710/day</strong>) if the adjusted 2011–12 growth rate repeats and weather/calendar resemble 2012. This is a useful capacity-stress scenario, <strong>not a reliable stand-alone forecast</strong>: only two years of data are available, and growth rates often decelerate as systems mature.</p></li>
+<li><p><strong>High-demand days are clear, warm, late-spring-to-fall days, and both rider groups matter.</strong> The 74 highest-demand days (top 10%, at least 7,290 rentals) averaged <strong>7,670 rentals</strong>: <strong>6,079 registered</strong> and <strong>1,591 casual</strong>. Registered riders are the larger absolute availability risk; casual demand adds substantial weekend/leisure surges.</p></li>
+</ol>
+<hr>
+</section>
+<section id="charts-for-the-deck" class="level2">
+<h2 class="anchored" data-anchor-id="charts-for-the-deck">Charts for the deck</h2>
+<ol type="1">
+<li><strong>Daily trend and weather volatility:</strong> <code>figures/01_daily_demand_weather.png</code><br>
+</li>
+<li><strong>Adjusted weather and temperature effects:</strong> <code>figures/02_adjusted_weather_temperature.png</code><br>
+</li>
+<li><strong>Peak-demand risk conditions and rider mix:</strong> <code>figures/03_peak_risk_rider_mix.png</code><br>
+</li>
+<li><strong>Observed growth and 2013 planning case:</strong> <code>figures/04_growth_forecast.png</code></li>
+</ol>
+<hr>
+</section>
+<section id="how-weather-and-season-drive-demand" class="level2">
+<h2 class="anchored" data-anchor-id="how-weather-and-season-drive-demand">1. How weather and season drive demand</h2>
+<section id="observed-seasonal-pattern" class="level3">
+<h3 class="anchored" data-anchor-id="observed-seasonal-pattern">Observed seasonal pattern</h3>
+<p>The raw daily averages show the system’s strong warm-season cycle:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Season</th>
+<th style="text-align: right;">Mean daily rentals</th>
+<th style="text-align: right;">Casual share of rentals</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Winter</td>
+<td style="text-align: right;">2,604</td>
+<td style="text-align: right;">12.9%</td>
+</tr>
+<tr class="even">
+<td>Spring</td>
+<td style="text-align: right;">4,992</td>
+<td style="text-align: right;">22.2%</td>
+</tr>
+<tr class="odd">
+<td>Summer</td>
+<td style="text-align: right;">5,644</td>
+<td style="text-align: right;">21.3%</td>
+</tr>
+<tr class="even">
+<td>Fall</td>
+<td style="text-align: right;">4,728</td>
+<td style="text-align: right;">15.4%</td>
+</tr>
+</tbody>
+</table>
+<p>Summer demand was therefore <strong>2.17 times</strong> winter demand on an unadjusted basis. Spring and summer also have the largest casual-user mix, consistent with leisure and discretionary riding.</p>
+<p>However, raw seasonal averages blend together temperature, weather, year-over-year system growth, and calendar composition. To separate these associations, I estimated a daily log-demand regression using:</p>
+<ul>
+<li>year;</li>
+<li>season;</li>
+<li>weather category;</li>
+<li>temperature and temperature squared;</li>
+<li>humidity and wind;</li>
+<li>working-day and holiday indicators.</li>
+</ul>
+<p>The log specification is appropriate here because rental counts are positive and effects are more plausibly proportional than fixed-number changes. I used heteroskedasticity- and short-run-autocorrelation-robust standard errors.</p>
+</section>
+<section id="weather-effects-adjusted-for-other-observed-conditions" class="level3">
+<h3 class="anchored" data-anchor-id="weather-effects-adjusted-for-other-observed-conditions">Weather effects, adjusted for other observed conditions</h3>
+<p>Relative to a clear/few-clouds day:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 26%">
+<col style="width: 26%">
+<col style="width: 26%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Weather condition</th>
+<th style="text-align: right;">Estimated change in rentals</th>
+<th style="text-align: right;">95% confidence interval</th>
+<th style="text-align: right;">Days in sample</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Mist/cloudy</td>
+<td style="text-align: right;"><strong>−9.2%</strong></td>
+<td style="text-align: right;">−13.6% to −4.5%</td>
+<td style="text-align: right;">247</td>
+</tr>
+<tr class="even">
+<td>Light rain/snow</td>
+<td style="text-align: right;"><strong>−61.5%</strong></td>
+<td style="text-align: right;">−75.1% to −40.7%</td>
+<td style="text-align: right;">21</td>
+</tr>
+</tbody>
+</table>
+<p>The operational implication is clear: <strong>forecasting a light-rain/snow day should trigger a large downward revision to systemwide demand</strong>, while mist/cloud should cause a modest reduction rather than a major capacity change.</p>
+<p>The “light rain/snow” category is not a clean rain-only measure—it includes light snow—and it has just 21 observations. It is still a large and statistically distinct signal, but the interval is wide. There are <strong>no weather-category-4 observations</strong> (heavy rain, ice, or thunderstorm), so this dataset cannot quantify the effect of severe-weather closures or disruptions.</p>
+</section>
+<section id="temperature-effect-do-not-use-one-constant-10-degree-rule" class="level3">
+<h3 class="anchored" data-anchor-id="temperature-effect-do-not-use-one-constant-10-degree-rule">Temperature effect: do not use one constant “10-degree rule”</h3>
+<p>The estimated temperature response is nonlinear:</p>
+<ul>
+<li><strong>5°C → 15°C:</strong> <strong>+140%</strong> rentals (95% CI: +112% to +173%)</li>
+<li><strong>10°C → 20°C:</strong> <strong>+84%</strong> (95% CI: +69% to +99%)</li>
+<li><strong>15°C → 25°C:</strong> <strong>+40%</strong> (95% CI: +33% to +48%)</li>
+<li><strong>20°C → 30°C:</strong> <strong>+7%</strong> (95% CI: roughly 0% to +15%)</li>
+</ul>
+<p>The fitted demand maximum is near <strong>26°C</strong>. Above that point, the fitted curve declines modestly, though there are fewer very hot days and this part of the curve should be treated more cautiously.</p>
+<p>For board use, I would phrase the answer as:</p>
+<blockquote class="blockquote">
+<p>“Around typical spring conditions, a 10°C warmer day—from 10°C to 20°C—is associated with roughly 84% more rentals, before accounting for the independent effect of rain, humidity, wind, season, year, and day type. The temperature response is strong but flattens in hot weather.”</p>
+</blockquote>
+<p>Even after temperature and weather are included, the model estimates higher demand in spring (<strong>+30%</strong>), summer (<strong>+37%</strong>), and fall (<strong>+45%</strong>) than winter. These seasonal terms may capture daylight, tourism, school/work patterns, and other omitted seasonal factors. They should <strong>not</strong> be interpreted as a causal effect of the season label itself.</p>
+<hr>
+</section>
+</section>
+<section id="underlying-growth-and-2013-planning" class="level2">
+<h2 class="anchored" data-anchor-id="underlying-growth-and-2013-planning">2. Underlying growth and 2013 planning</h2>
+<section id="what-changed-from-2011-to-2012" class="level3">
+<h3 class="anchored" data-anchor-id="what-changed-from-2011-to-2012">What changed from 2011 to 2012?</h3>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Year</th>
+<th style="text-align: right;">Total rentals</th>
+<th style="text-align: right;">Average daily rentals</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>2011</td>
+<td style="text-align: right;">1,243,103</td>
+<td style="text-align: right;">3,406</td>
+</tr>
+<tr class="even">
+<td>2012</td>
+<td style="text-align: right;">2,049,576</td>
+<td style="text-align: right;">5,600</td>
+</tr>
+</tbody>
+</table>
+<p>That is a <strong>64.9% raw annual increase</strong>.</p>
+<p>After adjusting for the measured weather, temperature, season, humidity, wind, holiday, and working-day mix, the model estimates that typical 2012 daily demand was <strong>55.1% higher</strong> than typical 2011 demand (95% CI: <strong>45.5% to 65.3%</strong>). This means favorable weather composition was not the main explanation for the increase; most of the increase remains associated with the year/system-growth term.</p>
+<p>Possible real drivers include network expansion, fleet availability, membership growth, market awareness, pricing, economic conditions, and changes in operations. Those drivers are not in this file, so the model cannot identify which one caused the growth.</p>
+</section>
+<section id="plan" class="level3">
+<h3 class="anchored" data-anchor-id="plan">2013 plan</h3>
+<p>Applying the estimated 55.1% adjusted growth rate to 2012’s actual annual volume produces:</p>
+<ul>
+<li><strong>Central planning case: 3.18 million rentals in 2013</strong></li>
+<li>Equivalent to approximately <strong>8,710 rentals per day</strong></li>
+<li>Conditional statistical range: <strong>2.98–3.39 million</strong></li>
+</ul>
+<p>This range quantifies uncertainty in the estimated 2011–12 growth coefficient. It <strong>does not include</strong> the much larger strategic uncertainty of whether growth will slow, whether the network changes, or whether weather differs materially from 2012.</p>
+<p><strong>Recommended planning use:</strong></p>
+<ul>
+<li>Treat <strong>~3.18m</strong> as an <strong>aggressive capacity-planning case</strong>, not the budget baseline.</li>
+<li>Use a scenario range: <strong>3.0m (lower), 3.18m (central continuation), 3.4m (high)</strong>.</li>
+<li>Reforecast monthly in 2013 using actual member growth, fleet/station changes, and weather forecasts. A two-year annual series is insufficient to confidently assert that 55% growth will persist.</li>
+</ul>
+<hr>
+</section>
+</section>
+<section id="days-with-the-greatest-availability-riskand-rider-differences" class="level2">
+<h2 class="anchored" data-anchor-id="days-with-the-greatest-availability-riskand-rider-differences">3. Days with the greatest availability risk—and rider differences</h2>
+<p>The dataset does not record fleet size, station inventories, denied rentals, trip durations, or time of day. Therefore, it cannot directly measure “running out of bikes.” I use the <strong>top 10% of historical daily rentals</strong> as a practical systemwide capacity-risk proxy: <strong>74 days with at least 7,290 rentals</strong>.</p>
+<p>These days averaged:</p>
+<ul>
+<li><strong>7,670 total rentals</strong></li>
+<li><strong>6,079 registered rentals</strong> (79.3%)</li>
+<li><strong>1,591 casual rentals</strong> (20.7%)</li>
+</ul>
+<p>For comparison, the other 90% of days averaged <strong>4,148 rentals</strong>.</p>
+<section id="conditions-associated-with-high-demand-days" class="level3">
+<h3 class="anchored" data-anchor-id="conditions-associated-with-high-demand-days">Conditions associated with high-demand days</h3>
+<p>The highest-demand days were disproportionately:</p>
+<ul>
+<li><strong>Clear:</strong> 13.0% of clear days were in the historical top decile, versus 5.7% of mist/cloudy days and <strong>0%</strong> of light-rain/snow days.</li>
+<li><strong>Warm:</strong> top-decile days averaged <strong>25.3°C</strong>, versus <strong>19.7°C</strong> on other days.</li>
+<li><strong>Late spring through fall:</strong> 17.6% of summer days, 12.4% of fall days, and 9.8% of spring days were top-decile days. Winter was effectively absent.</li>
+<li><strong>In 2012:</strong> all 74 top-decile days occurred in 2012 because system growth shifted the entire demand distribution upward.</li>
+</ul>
+<p>For immediate operations, flag days with a forecast combination of <strong>clear weather, roughly 20–27°C, and spring/summer/fall calendar position</strong> for proactive rebalancing and bike availability checks. In a growing system, use a <strong>forward-looking threshold</strong> rather than the historic 7,290 threshold; it will become too low as demand rises.</p>
+</section>
+<section id="casual-vs.-registered-operating-pattern" class="level3">
+<h3 class="anchored" data-anchor-id="casual-vs.-registered-operating-pattern">Casual vs.&nbsp;registered operating pattern</h3>
+<p>The groups respond very differently to day type:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 26%">
+<col style="width: 26%">
+<col style="width: 26%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Effect of working day, after weather/season controls</th>
+<th style="text-align: right;">Casual</th>
+<th style="text-align: right;">Registered</th>
+<th style="text-align: right;">Total</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Estimated change vs.&nbsp;non-working day</td>
+<td style="text-align: right;"><strong>−59.1%</strong></td>
+<td style="text-align: right;"><strong>+31.8%</strong></td>
+<td style="text-align: right;"><strong>+4.8%</strong></td>
+</tr>
+</tbody>
+</table>
+<p>This is a notable operational result:</p>
+<ul>
+<li><strong>Registered demand is the core weekday volume risk.</strong> It rises on working days and forms the majority of rentals even on peak days.</li>
+<li><strong>Casual demand is strongly leisure-oriented.</strong> It falls sharply on working days, but increases the need for bikes on attractive non-working days.</li>
+<li>The total is only slightly higher on working days because the two rider groups offset one another.</li>
+</ul>
+<p>Operationally, this argues against one generic allocation rule. Use separate demand profiles:</p>
+<ol type="1">
+<li><strong>Weekday clear-weather plan:</strong> prioritize registered commuter availability, likely requiring station-level morning/evening flow management.</li>
+<li><strong>Weekend/holiday warm-weather plan:</strong> protect leisure/tourism areas and destinations, with extra bikes for casual surges.</li>
+<li><strong>Rain plan:</strong> reduce anticipated systemwide demand, but do not assume station-level balance will be easy—commuter patterns and trip durations may change.</li>
+</ol>
+<hr>
+</section>
+</section>
+<section id="surprising-patterns-worth-noting" class="level2">
+<h2 class="anchored" data-anchor-id="surprising-patterns-worth-noting">4. Surprising patterns worth noting</h2>
+<ol type="1">
+<li><p><strong>Total demand hides a major rider-mix shift.</strong> Workdays barely change total rentals after controls, but registered and casual riders move in opposite directions. This makes segment-specific operations more valuable than total-demand-only forecasting.</p></li>
+<li><p><strong>Fall remains unusually strong after temperature adjustment.</strong> Fall’s raw average is below summer’s, but its adjusted seasonal association is the strongest relative to winter. This suggests non-temperature seasonal contributors—potentially daylight, commuting routines, or events—are important.</p></li>
+<li><p><strong>The single lowest-volume day was extraordinary.</strong> On <strong>2012-10-29</strong>, rentals fell to <strong>22</strong> (2 casual and 20 registered), compared with a dataset average of 4,504. It is coded as light rain/snow with 88% humidity. This observation is operationally important as a disruption case, but it also contributes to the non-normal residuals in the statistical model.</p></li>
+</ol>
+<hr>
+</section>
+<section id="data-checks-limitations-and-confidence" class="level2">
+<h2 class="anchored" data-anchor-id="data-checks-limitations-and-confidence">Data checks, limitations, and confidence</h2>
+<p><strong>Data quality checks passed:</strong> the file has <strong>731 consecutive daily records</strong> from 2011-01-01 through 2012-12-31, no missing values in the supplied columns, no duplicate dates, and <code>cnt = casual + registered</code> on every day.</p>
+<p><strong>Important limitations:</strong></p>
+<ul>
+<li>This is observational data. Effects described above are <strong>associations</strong>, not definitive causal effects. For example, weather may co-move with unmeasured events, tourism, or operational decisions.</li>
+<li>Daily aggregation masks the periods when stock-outs actually occur. Station-level, hourly, trip-duration, fleet, and denied-rental data are needed for an availability model.</li>
+<li>Temperature, season, and weather are naturally correlated; the model disentangles them statistically but cannot perfectly isolate their real-world mechanisms.</li>
+<li>Only two years are available. The weather findings are reasonably well supported for clear/mist conditions; the annual growth extrapolation is substantially less certain.</li>
+<li>There are no severe-weather-category observations, so no defensible estimate exists for category 4 events.</li>
+</ul>
+<p><strong>Confidence assessment:</strong> high that clear/warm conditions coincide with high demand and light rain/snow sharply reduces it; high that 2012 demand exceeded 2011 substantially even after measured controls; moderate that the fitted temperature peak is near the mid-20s °C; and low-to-moderate that the 2011–12 growth rate will repeat unchanged in 2013.</p>
+</section>
+</section>
+
+</main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

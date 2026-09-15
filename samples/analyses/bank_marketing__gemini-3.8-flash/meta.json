@@ -1,0 +1,29 @@
+{
+ "id": "bank_marketing__gemini-3.8-flash",
+ "provider": "gemini",
+ "model": "gemini-3.8-flash",
+ "effort": "medium",
+ "dataset": "bank_marketing",
+ "dataset_files": [
+  "bank_marketing.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system.md",
+ "system_prompt_sha": "0bd6eba42b0a",
+ "user_prompt_sha": "25ae81ff2151",
+ "started_at": "2026-09-14T16:03:53.892739+00:00",
+ "elapsed_s": 162.4,
+ "figures": [
+  "call_duration_dynamics.png",
+  "channel_and_timing.png",
+  "decile_lift_curve.png",
+  "segment_prioritization.png"
+ ],
+ "report_chars": 18097,
+ "python_calls": 27,
+ "usage": {
+  "input_tokens": 368174,
+  "output_tokens": 16002
+ },
+ "rounds": 27
+}

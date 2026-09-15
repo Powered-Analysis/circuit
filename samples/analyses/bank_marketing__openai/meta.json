@@ -1,0 +1,33 @@
+{
+ "id": "bank_marketing__openai",
+ "provider": "openai",
+ "model": "gpt-5-mini",
+ "dataset": "bank_marketing",
+ "dataset_files": [
+  "bank_marketing.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system.md",
+ "system_prompt_sha": "0bd6eba42b0a",
+ "user_prompt_sha": "25ae81ff2151",
+ "started_at": "2026-09-14T15:14:54.864452+00:00",
+ "elapsed_s": 194.3,
+ "figures": [
+  "decile_rates.png",
+  "sub_by_campaign.png",
+  "sub_by_contact.png",
+  "sub_by_dow.png",
+  "sub_by_duration.png",
+  "sub_by_education.png",
+  "sub_by_job.png",
+  "sub_by_month.png",
+  "sub_by_poutcome.png"
+ ],
+ "report_chars": 12578,
+ "python_calls": 5,
+ "usage": {
+  "input_tokens": 46652,
+  "output_tokens": 10245
+ },
+ "rounds": 5
+}

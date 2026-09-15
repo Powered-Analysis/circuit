@@ -1,0 +1,282 @@
+[
+ {
+  "code": "import pandas as pd\nimport numpy as np\nimport matplotlib.pyplot as plt\nimport seaborn as sns\nimport os\n\n# Create figures directory\nos.makedirs('./figures', exist_ok=True)\n\n# Load data\ndf = pd.read_csv('data/bank_marketing.csv', sep=';')\nprint(df.info())\nprint(df.head())\nprint(df['y'].value_counts(normalize=True))\n",
+  "elapsed_s": 0.54,
+  "ok": true,
+  "stdout": "<class 'pandas.DataFrame'>\nRangeIndex: 41188 entries, 0 to 41187\nData columns (total 21 columns):\n #   Column          Non-Null Count  Dtype  \n---  ------          --------------  -----  \n 0   age             41188 non-null  int64  \n 1   job             41188 non-null  str    \n 2   marital         41188 non-null  str    \n 3   education       41188 non-null  str    \n 4   default         41188 non-null  str    \n 5   housing         41188 non-null  str    \n 6   loan            41188 non-null  str    \n 7   contact         41188 non-null  str    \n 8   month           41188 non-null  str    \n 9   day_of_week     41188 non-null  str    \n 10  duration        41188 non-null  int64  \n 11  campaign        41188 non-null  int64  \n 12  pdays           41188 non-null  int64  \n 13  previous        41188 non-null  int64  \n 14  poutcome        41188 non-null  str    \n 15  emp.var.rate    41188 non-null  float64\n 16  cons.price.idx  41188 non-null  float64\n 17  cons.conf.idx   41188 non-null  float64\n 18  euribor3m       41188 non-null  float64\n 19  nr.employed     41188 non-null  float64\n 20  y               41188 non-null  str    \ndtypes: float64(5), int64(5), str(11)\nmemory usage: 6.6 MB\nNone\n   age        job  marital    education  default housing loan    contact month day_of_week  duration  campaign  pdays  previous     poutcome  emp.var.rate  cons.price.idx  cons.conf.idx  euribor3m  \\\n0   56  housemaid  married     basic.4y       no      no   no  telephone   may         mon       261         1    999         0  nonexistent           1.1          93.994          -36.4      4.857   \n1   57   services  married  high.school  unknown      no   no  telephone   may         mon       149         1    999         0  nonexistent           1.1          93.994          -36.4      4.857   \n2   37   services  married  high.school       no     yes   no  telephone   may         mon       226         1    999         0  nonexistent           1.1          93.994          -36.4      4.857   \n3   40     admin.  married     basic.6y       no      no   no  telephone   may         mon       151         1    999         0  nonexistent           1.1          93.994          -36.4      4.857   \n4   56   services  married  high.school       no      no  yes  telephone   may         mon       307         1    999         0  nonexistent           1.1          93.994          -36.4      4.857   \n\n   nr.employed   y  \n0       5191.0  no  \n1       5191.0  no  \n2       5191.0  no  \n3       5191.0  no  \n4       5191.0  no  \ny\nno     0.887346\nyes    0.112654\nName: proportion, dtype: float64\n",
+  "stderr": ""
+ },
+ {
+  "code": "df['target'] = (df['y'] == 'yes').astype(int)\n\n# Let's write a helper function to print the conversion rates of categorical columns\ndef get_conversion_rates(col):\n    agg = df.groupby(col)['target'].agg(['count', 'mean']).reset_index()\n    agg['percentage_of_total'] = agg['count'] / len(df) * 100\n    agg = agg.sort_values(by='mean', ascending=False)\n    return agg\n\nprint(\"--- Job ---\")\nprint(get_conversion_rates('job'))\nprint(\"\\n--- Marital ---\")\nprint(get_conversion_rates('marital'))\nprint(\"\\n--- Education ---\")\nprint(get_conversion_rates('education'))\nprint(\"\\n--- Default ---\")\nprint(get_conversion_rates('default'))\nprint(\"\\n--- Housing ---\")\nprint(get_conversion_rates('housing'))\nprint(\"\\n--- Loan ---\")\nprint(get_conversion_rates('loan'))\n",
+  "elapsed_s": 0.02,
+  "ok": true,
+  "stdout": "--- Job ---\n              job  count      mean  percentage_of_total\n8         student    875  0.314286             2.124405\n5         retired   1720  0.252326             4.175974\n10     unemployed   1014  0.142012             2.461882\n0          admin.  10422  0.129726            25.303486\n4      management   2924  0.112175             7.099155\n11        unknown    330  0.112121             0.801204\n9      technician   6743  0.108260            16.371273\n6   self-employed   1421  0.104856             3.450034\n3       housemaid   1060  0.100000             2.573565\n2    entrepreneur   1456  0.085165             3.535010\n7        services   3969  0.081381             9.636302\n1     blue-collar   9254  0.068943            22.467709\n\n--- Marital ---\n    marital  count      mean  percentage_of_total\n3   unknown     80  0.150000             0.194231\n2    single  11568  0.140041            28.085850\n0  divorced   4612  0.103209            11.197436\n1   married  24928  0.101573            60.522482\n\n--- Education ---\n             education  count      mean  percentage_of_total\n4           illiterate     18  0.222222             0.043702\n7              unknown   1731  0.145003             4.202680\n6    university.degree  12168  0.137245            29.542585\n5  professional.course   5243  0.113485            12.729436\n3          high.school   9515  0.108355            23.101389\n0             basic.4y   4176  0.102490            10.138875\n1             basic.6y   2292  0.082024             5.564728\n2             basic.9y   6045  0.078246            14.676605\n\n--- Default ---\n   default  count     mean  percentage_of_total\n0       no  32588  0.12879            79.120132\n1  unknown   8597  0.05153            20.872584\n2      yes      3  0.00000             0.007284\n\n--- Housing ---\n   housing  count      mean  percentage_of_total\n2      yes  21576  0.116194            52.384190\n0       no  18622  0.108796            45.212198\n1  unknown    990  0.108081             2.403613\n\n--- Loan ---\n      loan  count      mean  percentage_of_total\n0       no  33950  0.113402            82.426920\n2      yes   6248  0.109315            15.169467\n1  unknown    990  0.108081             2.403613\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(\"--- Contact ---\")\nprint(get_conversion_rates('contact'))\nprint(\"\\n--- Month ---\")\nprint(get_conversion_rates('month'))\nprint(\"\\n--- Day of Week ---\")\nprint(get_conversion_rates('day_of_week'))\nprint(\"\\n--- Campaign (Number of Contacts) ---\")\nprint(get_conversion_rates('campaign').head(10))\nprint(\"\\n--- Poutcome ---\")\nprint(get_conversion_rates('poutcome'))\n",
+  "elapsed_s": 0.02,
+  "ok": true,
+  "stdout": "--- Contact ---\n     contact  count      mean  percentage_of_total\n0   cellular  26144  0.147376            63.474798\n1  telephone  15044  0.052313            36.525202\n\n--- Month ---\n  month  count      mean  percentage_of_total\n5   mar    546  0.505495             1.325629\n2   dec    182  0.489011             0.441876\n9   sep    570  0.449123             1.383898\n8   oct    718  0.438719             1.743226\n0   apr   2632  0.204787             6.390211\n1   aug   6178  0.106021            14.999514\n4   jun   5318  0.105115            12.911528\n7   nov   4101  0.101439             9.956784\n3   jul   7174  0.090466            17.417694\n6   may  13769  0.064347            33.429640\n\n--- Day of Week ---\n  day_of_week  count      mean  percentage_of_total\n2         thu   8623  0.121188            20.935709\n3         tue   8090  0.117800            19.641643\n4         wed   8134  0.116671            19.748470\n0         fri   7827  0.108087            19.003108\n1         mon   8514  0.099483            20.671069\n\n--- Campaign (Number of Contacts) ---\n    campaign  count      mean  percentage_of_total\n0          1  17642  0.130371            42.832864\n1          2  10570  0.114570            25.662814\n2          3   5341  0.107471            12.967369\n3          4   2651  0.093927             6.436341\n5          6    979  0.076609             2.376906\n4          5   1599  0.075047             3.882199\n16        17     58  0.068966             0.140818\n10        11    177  0.067797             0.429737\n22        23     16  0.062500             0.038846\n6          7    629  0.060413             1.527144\n\n--- Poutcome ---\n      poutcome  count      mean  percentage_of_total\n2      success   1373  0.651129             3.333495\n0      failure   4252  0.142286            10.323395\n1  nonexistent  35563  0.088322            86.343110\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(df.groupby('y')[['emp.var.rate', 'cons.price.idx', 'cons.conf.idx', 'euribor3m', 'nr.employed']].mean())\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "     emp.var.rate  cons.price.idx  cons.conf.idx  euribor3m  nr.employed\ny                                                                       \nno       0.248875       93.603757     -40.593097   3.811491  5176.166600\nyes     -1.233448       93.354386     -39.789784   2.123135  5095.115991\n",
+  "stderr": ""
+ },
+ {
+  "code": "# Binning pdays to see conversion rates\ndf['pdays_bin'] = pd.cut(df['pdays'], bins=[-1, 0, 5, 10, 15, 30, 998, 1000], labels=['0', '1-5', '6-10', '11-15', '16-30', '31-998', 'Never'])\nprint(df.groupby('pdays_bin', observed=False)['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.0,
+  "ok": true,
+  "stdout": "           count      mean\npdays_bin                 \n0             15  0.666667\n1-5          690  0.630435\n6-10         606  0.669967\n11-15        166  0.578313\n16-30         38  0.526316\n31-998         0       NaN\nNever      39673  0.092582\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(df.groupby('previous')['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.0,
+  "ok": true,
+  "stdout": "          count      mean\nprevious                 \n0         35563  0.088322\n1          4561  0.212015\n2           754  0.464191\n3           216  0.592593\n4            70  0.542857\n5            18  0.722222\n6             5  0.600000\n7             1  0.000000\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(df.groupby('y')['duration'].describe())\n",
+  "elapsed_s": 0.02,
+  "ok": true,
+  "stdout": "       count        mean         std   min    25%    50%     75%     max\ny                                                                       \nno   36548.0  220.844807  207.096293   0.0   95.0  163.5  279.00  4918.0\nyes   4640.0  553.191164  401.171871  37.0  253.0  449.0  741.25  4199.0\n",
+  "stderr": ""
+ },
+ {
+  "code": "df['duration_min'] = df['duration'] / 60\ndf['duration_bin'] = pd.cut(df['duration_min'], bins=[-1, 1, 2, 3, 5, 10, 100], labels=['<1m', '1-2m', '2-3m', '3-5m', '5-10m', '10m+'])\nprint(df.groupby('duration_bin', observed=False)['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "              count      mean\nduration_bin                 \n<1m            4286  0.000233\n1-2m           8631  0.019117\n2-3m           7788  0.051104\n3-5m           9279  0.102813\n5-10m          7740  0.185788\n10m+           3464  0.486143\n",
+  "stderr": ""
+ },
+ {
+  "code": "import matplotlib.pyplot as plt\nimport seaborn as sns\n\nsns.set_theme(style=\"whitegrid\")\n\n# 1. Conversion rate by Job\nplt.figure(figsize=(10, 6))\njob_conv = df.groupby('job')['target'].mean().sort_values(ascending=False).reset_index()\nsns.barplot(data=job_conv, x='target', y='job', palette='viridis', hue='job', legend=False)\nplt.title('Conversion Rate by Job Category', fontsize=14, weight='bold')\nplt.xlabel('Subscription Rate (Conversion %)', fontsize=12)\nplt.ylabel('Job Category', fontsize=12)\nplt.gca().xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f'{x:.0%}'))\nplt.tight_layout()\nplt.savefig('./figures/conversion_by_job.png', dpi=300)\nplt.close()\n\n# 2. Conversion rate by Month and Contact Channel\nplt.figure(figsize=(10, 6))\nmonth_order = ['mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']\nsns.barplot(data=df, x='month', y='target', hue='contact', order=month_order, errorbar=None, palette='Set2')\nplt.title('Subscription Rate by Month & Contact Channel', fontsize=14, weight='bold')\nplt.xlabel('Month of Contact', fontsize=12)\nplt.ylabel('Subscription Rate (%)', fontsize=12)\nplt.gca().yaxis.set_major_formatter(plt.FuncFormatter(lambda y, _: f'{y:.0%}'))\nplt.legend(title='Contact Channel')\nplt.tight_layout()\nplt.savefig('./figures/conversion_by_month_channel.png', dpi=300)\nplt.close()\n",
+  "elapsed_s": 0.31,
+  "ok": true,
+  "stdout": "",
+  "stderr": ""
+ },
+ {
+  "code": "# 3. Conversion rate by campaign attempts\nplt.figure(figsize=(10, 6))\ncampaign_conv = df.groupby('campaign')['target'].mean().reset_index().head(10)\nsns.lineplot(data=campaign_conv, x='campaign', y='target', marker='o', linewidth=2.5, color='royalblue')\nplt.title('Subscription Rate Drops as Number of Attempts Increases', fontsize=14, weight='bold')\nplt.xlabel('Number of Contact Attempts in Current Campaign', fontsize=12)\nplt.ylabel('Subscription Rate (%)', fontsize=12)\nplt.xticks(range(1, 11))\nplt.gca().yaxis.set_major_formatter(plt.FuncFormatter(lambda y, _: f'{y:.0%}'))\nplt.tight_layout()\nplt.savefig('./figures/conversion_by_campaign_attempts.png', dpi=300)\nplt.close()\n\n# 4. Conversion rate by Previous Campaign Outcome\nplt.figure(figsize=(8, 5))\npoutcome_conv = df.groupby('poutcome')['target'].mean().reset_index()\nsns.barplot(data=poutcome_conv, x='poutcome', y='target', palette='crest', hue='poutcome', legend=False)\nplt.title('Subscription Rate by Previous Campaign Outcome', fontsize=14, weight='bold')\nplt.xlabel('Previous Outcome', fontsize=12)\nplt.ylabel('Subscription Rate (%)', fontsize=12)\nplt.gca().yaxis.set_major_formatter(plt.FuncFormatter(lambda y, _: f'{y:.0%}'))\nplt.tight_layout()\nplt.savefig('./figures/conversion_by_poutcome.png', dpi=300)\nplt.close()\n",
+  "elapsed_s": 0.22,
+  "ok": true,
+  "stdout": "",
+  "stderr": ""
+ },
+ {
+  "code": "from sklearn.tree import DecisionTreeClassifier, export_text\nfrom sklearn.preprocessing import LabelEncoder\n\n# Let's prepare a simple dataset to train a decision tree for segmentation\ndf_tree = df.copy()\n\n# Drop 'duration' and 'duration_min', 'duration_bin' because duration is a cheat variable\ndf_tree = df_tree.drop(columns=['duration', 'duration_min', 'duration_bin', 'target'])\n\n# Convert target y to 1/0\ny = (df_tree['y'] == 'yes').astype(int)\nX = df_tree.drop(columns=['y'])\n\n# Let's label encode object types\nfor col in X.select_dtypes(include=['object']).columns:\n    le = LabelEncoder()\n    X[col] = le.fit_transform(X[col])\n\nfrom sklearn.ensemble import RandomForestClassifier\n\nrf = RandomForestClassifier(n_estimators=100, random_state=42, max_depth=10)\nrf.fit(X, y)\n\nimportances = pd.Series(rf.feature_importances_, index=X.columns).sort_values(ascending=False)\nprint(\"Feature Importances (without Duration):\")\nprint(importances)\n",
+  "elapsed_s": 5.54,
+  "ok": false,
+  "stdout": "",
+  "stderr": "<cell>:15: Pandas4Warning: For backward compatibility, 'str' dtypes are included by select_dtypes when 'object' dtype is specified. This behavior is deprecated and will be removed in a future version. Explicitly pass 'str' to `include` to select them, or to `exclude` to remove them and silence this warning.\nSee https://pandas.pydata.org/docs/user_guide/migration-3-strings.html#string-migration-select-dtypes for details on how to write code that works with pandas 2 and 3.\nTraceback (most recent call last):\n  File \"/Users/nickybell/circuit/samples/generate/py_worker.py\", line 39, in _run\n    exec(compile(tree, \"<cell>\", \"exec\"), NAMESPACE)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<cell>\", line 22, in <module>\n  File \"/Users/nickybell/circuit/samples/.venv/lib/python3.14/site-packages/sklearn/base.py\", line 1403, in wrapper\n    return fit_method(estimator, *args, **kwargs)\n  File \"/Users/nickybell/circuit/samples/.venv/lib/python3.14/site-packages/sklearn/ensemble/_forest.py\", line 334, in fit\n    X, y = validate_data(\n           ~~~~~~~~~~~~~^\n        self,\n        ^^^^^\n    ...<5 lines>...\n        ensure_all_finite=False,\n        ^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/Users/nickybell/circuit/samples/.venv/lib/python3.14/site-packages/sklearn/utils/validation.py\", line 3058, in validate_data\n    X, y = check_X_y(X, y, **check_params)\n           ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/nickybell/circuit/samples/.venv/lib/python3.14/site-packages/sklearn/utils/validation.py\", line 1330, in check_X_y\n    X = check_array(\n        X,\n    ...<12 lines>...\n        input_name=\"X\",\n    )\n  File \"/Users/nickybell/circuit/samples/.venv/lib/python3.14/site-packages/sklearn/utils/validation.py\", line 1038, in check_array\n    array = _asarray_with_order(array, order=order, dtype=dtype, xp=xp)\n  File \"/Users/nickybell/circuit/samples/.venv/lib/python3.14/site-packages/sklearn/utils/_array_api.py\", line 983, in _asarray_with_order\n    array = numpy.asarray(array, order=order, dtype=dtype)\n  File \"/Users/nickybell/circuit/samples/.venv/lib/python3.14/site-packages/pandas/core/generic.py\", line 2027, in __array__\n    arr = np.asarray(values, dtype=dtype)\nValueError: could not convert string to float: 'Never'\n"
+ },
+ {
+  "code": "# Let's see all categorical/object columns and encode them correctly.\ndf_tree = df.copy()\n# Drop duration and target-derived columns\ndf_tree = df_tree.drop(columns=['duration', 'duration_min', 'duration_bin', 'target', 'y'])\n\n# Identify categorical columns\ncat_cols = df_tree.select_dtypes(include=['object', 'category']).columns.tolist()\n\nfor col in cat_cols:\n    df_tree[col] = df_tree[col].astype(str)\n    le = LabelEncoder()\n    df_tree[col] = le.fit_transform(df_tree[col])\n\nX = df_tree\ny = df['target']\n\nrf = RandomForestClassifier(n_estimators=100, random_state=42, max_depth=10)\nrf.fit(X, y)\n\nimportances = pd.Series(rf.feature_importances_, index=X.columns).sort_values(ascending=False)\nprint(\"Feature Importances (without Duration):\")\nprint(importances)\n",
+  "elapsed_s": 1.06,
+  "ok": true,
+  "stdout": "Feature Importances (without Duration):\neuribor3m         0.213368\nnr.employed       0.155002\npdays             0.085501\npdays_bin         0.070024\npoutcome          0.064787\ncons.conf.idx     0.057267\nage               0.055988\nemp.var.rate      0.048259\ncons.price.idx    0.037365\nmonth             0.035849\nday_of_week       0.028024\njob               0.026838\ncampaign          0.026097\neducation         0.023091\ncontact           0.019253\nprevious          0.016359\nmarital           0.012713\nhousing           0.009503\nloan              0.008888\ndefault           0.005824\ndtype: float64\n",
+  "stderr": "<cell>:7: Pandas4Warning: For backward compatibility, 'str' dtypes are included by select_dtypes when 'object' dtype is specified. This behavior is deprecated and will be removed in a future version. Explicitly pass 'str' to `include` to select them, or to `exclude` to remove them and silence this warning.\nSee https://pandas.pydata.org/docs/user_guide/migration-3-strings.html#string-migration-select-dtypes for details on how to write code that works with pandas 2 and 3.\n"
+ },
+ {
+  "code": "print(df['euribor3m'].describe())\nprint(df.groupby(pd.cut(df['euribor3m'], bins=5))['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "count    41188.000000\nmean         3.621291\nstd          1.734447\nmin          0.634000\n25%          1.344000\n50%          4.857000\n75%          4.961000\nmax          5.045000\nName: euribor3m, dtype: float64\n                count      mean\neuribor3m                      \n(0.63, 1.516]   13227  0.240266\n(1.516, 2.398]    271  0.453875\n(2.398, 3.281]      1  1.000000\n(3.281, 4.163]   2957  0.050389\n(4.163, 5.045]  24732  0.048075\n",
+  "stderr": ""
+ },
+ {
+  "code": "# Let's see how euribor3m evolves across the rows\nplt.figure(figsize=(10, 5))\nplt.plot(df['euribor3m'], label='Euribor 3M')\nplt.title('Euribor 3 Month Rate over the Campaign period')\nplt.ylabel('Euribor 3M')\nplt.xlabel('Row Index (proxy for chronological order)')\nplt.tight_layout()\nplt.savefig('./figures/euribor_chronological.png', dpi=300)\nplt.close()\n",
+  "elapsed_s": 0.1,
+  "ok": true,
+  "stdout": "",
+  "stderr": ""
+ },
+ {
+  "code": "# Let's see the distribution of euribor3m\ndf['euribor_level'] = np.where(df['euribor3m'] > 3, 'High (>3%)', 'Low (<=3%)')\nprint(df.groupby('euribor_level')['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "               count      mean\neuribor_level                 \nHigh (>3%)     27690  0.048357\nLow (<=3%)     13498  0.244555\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(df.groupby('euribor_level')['contact'].value_counts(normalize=True))\nprint(df.groupby('euribor_level')['campaign'].mean())\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "euribor_level  contact  \nHigh (>3%)     cellular     0.504731\n               telephone    0.495269\nLow (<=3%)     cellular     0.901467\n               telephone    0.098533\nName: proportion, dtype: float64\neuribor_level\nHigh (>3%)    2.799314\nLow (<=3%)    2.092236\nName: campaign, dtype: float64\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(df.groupby(['euribor_level', 'contact'])['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "                         count      mean\neuribor_level contact                   \nHigh (>3%)    cellular   13976  0.057241\n              telephone  13714  0.039303\nLow (<=3%)    cellular   12168  0.250904\n              telephone   1330  0.186466\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(df.groupby('month')['poutcome'].value_counts(normalize=True).unstack().fillna(0))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "poutcome   failure  nonexistent   success\nmonth                                    \napr       0.245821     0.712006  0.042173\naug       0.041114     0.925704  0.033182\ndec       0.214286     0.538462  0.247253\njul       0.016727     0.968219  0.015054\njun       0.032155     0.940767  0.027078\nmar       0.179487     0.672161  0.148352\nmay       0.129203     0.854093  0.016704\nnov       0.204584     0.755182  0.040234\noct       0.233983     0.576602  0.189415\nsep       0.240351     0.500000  0.259649\n",
+  "stderr": ""
+ },
+ {
+  "code": "cold_calls = df[df['poutcome'] == 'nonexistent']\nprint(cold_calls.groupby('month')['target'].agg(['count', 'mean']).sort_values(by='mean', ascending=False))\n",
+  "elapsed_s": 0.03,
+  "ok": true,
+  "stdout": "       count      mean\nmonth                 \nmar      367  0.474114\ndec       98  0.469388\noct      414  0.391304\nsep      285  0.354386\napr     1874  0.211846\njun     5003  0.081951\nnov     3097  0.080400\naug     5719  0.077111\njul     6946  0.074575\nmay    11760  0.054677\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(df.groupby('month')['euribor3m'].mean().sort_values())\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "month\nsep    0.834760\ndec    0.865319\nmar    1.162745\noct    1.200123\napr    1.361070\nmay    3.293665\nnov    3.723123\njun    4.256908\naug    4.300623\njul    4.685678\nName: euribor3m, dtype: float64\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(df.groupby(['euribor_level', 'month'])['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "                     count      mean\neuribor_level month                 \nHigh (>3%)    aug     5175  0.052367\n              dec       10  0.100000\n              jul     6685  0.060883\n              jun     4374  0.042981\n              may     7763  0.030916\n              nov     3616  0.052544\n              oct       67  0.626866\nLow (<=3%)    apr     2632  0.204787\n              aug     1003  0.382851\n              dec      172  0.511628\n              jul      489  0.494888\n              jun      944  0.393008\n              mar      546  0.505495\n              may     6006  0.107559\n              nov      485  0.465979\n              oct      651  0.419355\n              sep      570  0.449123\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(df.groupby(['euribor_level', 'job'])['target'].agg(['count', 'mean']).unstack(level=0))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "                   count                  mean           \neuribor_level High (>3%) Low (<=3%) High (>3%) Low (<=3%)\njob                                                      \nadmin.              6828       3594   0.049209   0.282693\nblue-collar         6472       2782   0.046817   0.120417\nentrepreneur        1066        390   0.054409   0.169231\nhousemaid            824        236   0.032767   0.334746\nmanagement          2015        909   0.053598   0.242024\nretired              796        924   0.059045   0.418831\nself-employed        992        429   0.048387   0.235431\nservices            2720       1249   0.048529   0.152922\nstudent              193        682   0.072539   0.382698\ntechnician          4874       1869   0.046984   0.268058\nunemployed           662        352   0.036254   0.340909\nunknown              248         82   0.052419   0.292683\n",
+  "stderr": ""
+ },
+ {
+  "code": "df['age_group'] = pd.cut(df['age'], bins=[0, 25, 35, 45, 55, 65, 120], labels=['<25', '25-34', '35-44', '45-54', '55-64', '65+'])\nprint(df.groupby('age_group', observed=False)['target'].agg(['count', 'mean']))\nprint(df.groupby(['euribor_level', 'age_group'], observed=False)['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "           count      mean\nage_group                 \n<25         1666  0.209484\n25-34      14847  0.117195\n35-44      12844  0.085098\n45-54       8249  0.086920\n55-64       2963  0.152211\n65+          619  0.468498\n                         count      mean\neuribor_level age_group                 \nHigh (>3%)    <25          736  0.057065\n              25-34       9521  0.054196\n              35-44       9157  0.046522\n              45-54       6300  0.040317\n              55-64       1976  0.051113\n              65+            0       NaN\nLow (<=3%)    <25          930  0.330108\n              25-34       5326  0.229816\n              35-44       3687  0.180906\n              45-54       1949  0.237558\n              55-64        987  0.354610\n              65+          619  0.468498\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(\"High Euribor age stats:\")\nprint(df[df['euribor_level'] == 'High (>3%)']['age'].describe())\nprint(\"Low Euribor age stats:\")\nprint(df[df['euribor_level'] == 'Low (<=3%)']['age'].describe())\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "High Euribor age stats:\ncount    27690.000000\nmean        40.195052\nstd          9.187808\nmin         18.000000\n25%         33.000000\n50%         39.000000\n75%         47.000000\nmax         61.000000\nName: age, dtype: float64\nLow Euribor age stats:\ncount    13498.000000\nmean        39.673285\nstd         12.571642\nmin         17.000000\n25%         31.000000\n50%         36.000000\n75%         46.000000\nmax         98.000000\nName: age, dtype: float64\n",
+  "stderr": ""
+ },
+ {
+  "code": "seniors = df[df['age'] >= 60]\nprint(seniors.groupby('euribor_level')['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "               count      mean\neuribor_level                 \nHigh (>3%)       173  0.057803\nLow (<=3%)      1020  0.452941\n",
+  "stderr": ""
+ },
+ {
+  "code": "df['campaign_grouped'] = np.where(df['campaign'] >= 5, '5+', df['campaign'].astype(str))\nprint(df.groupby('campaign_grouped')['target'].agg(['count', 'mean']))\n\n# Let's do even deeper: 1, 2, 3, 4, 5-10, 10+\ndf['campaign_bin'] = pd.cut(df['campaign'], bins=[0, 1, 2, 3, 4, 10, 100], labels=['1', '2', '3', '4', '5-10', '10+'])\nprint(df.groupby('campaign_bin', observed=False)['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.02,
+  "ok": true,
+  "stdout": "                  count      mean\ncampaign_grouped                 \n1                 17642  0.130371\n2                 10570  0.114570\n3                  5341  0.107471\n4                  2651  0.093927\n5+                 4984  0.061396\n              count      mean\ncampaign_bin                 \n1             17642  0.130371\n2             10570  0.114570\n3              5341  0.107471\n4              2651  0.093927\n5-10           4115  0.067801\n10+             869  0.031070\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(df['campaign'].describe())\nprint(df[df['campaign'] >= 10]['target'].agg(['count', 'mean']))\nprint(df[df['campaign'] >= 20]['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "count    41188.000000\nmean         2.567593\nstd          2.770014\nmin          1.000000\n25%          1.000000\n50%          2.000000\n75%          3.000000\nmax         56.000000\nName: campaign, dtype: float64\ncount    1094.000000\nmean        0.035649\nName: target, dtype: float64\ncount    187.000000\nmean       0.005348\nName: target, dtype: float64\n",
+  "stderr": ""
+ },
+ {
+  "code": "# Let's see the performance of a \"Smart Strategy\" vs \"As-Is Strategy\".\n# As-Is Strategy:\ntotal_calls_asis = len(df)\ntotal_subs_asis = df['target'].sum()\nrate_asis = df['target'].mean()\nprint(f\"As-Is: {total_calls_asis} calls, {total_subs_asis} subscriptions, {rate_asis:.2%} conversion rate\")\n\n# Smart Strategy Filter:\n# 1. Cap campaign attempts at 4. (Keep only rows where campaign <= 4)\n# 2. Exclude low-converting jobs: blue-collar, services, entrepreneur.\n# 3. Exclude Telephone contacts (keep only cellular) OR keep both but see cellular's effect.\n# Let's calculate the results if we just apply these filters:\nsmart_df = df[\n    (df['campaign'] <= 4) & \n    (~df['job'].isin(['blue-collar', 'services', 'entrepreneur'])) &\n    (df['contact'] == 'cellular')\n]\n\ntotal_calls_smart = len(smart_df)\ntotal_subs_smart = smart_df['target'].sum()\nrate_smart = smart_df['target'].mean()\nprint(f\"Smart (Filtered): {total_calls_smart} calls, {total_subs_smart} subscriptions, {rate_smart:.2%} conversion rate\")\nprint(f\"This is a {rate_smart / rate_asis - 1:.1%} lift in conversion rate!\")\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "As-Is: 41188 calls, 4640 subscriptions, 11.27% conversion rate\nSmart (Filtered): 15927 calls, 2882 subscriptions, 18.10% conversion rate\nThis is a 60.6% lift in conversion rate!\n",
+  "stderr": ""
+ },
+ {
+  "code": "high_euribor_df = df[df['euribor_level'] == 'High (>3%)']\nprint(\"High Euribor overall conversion:\", high_euribor_df['target'].mean())\n\n# Let's see if there are pockets of success when Euribor is high:\nprint(high_euribor_df.groupby('poutcome')['target'].agg(['count', 'mean']))\nprint(high_euribor_df.groupby('contact')['target'].agg(['count', 'mean']))\nprint(high_euribor_df.groupby('campaign_bin', observed=False)['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "High Euribor overall conversion: 0.04835680751173709\n             count      mean\npoutcome                    \nfailure        699  0.034335\nnonexistent  26956  0.048672\nsuccess         35  0.085714\n           count      mean\ncontact                   \ncellular   13976  0.057241\ntelephone  13714  0.039303\n              count      mean\ncampaign_bin                 \n1             11059  0.048919\n2              7008  0.048944\n3              3828  0.050157\n4              1904  0.048319\n5-10           3074  0.047820\n10+             817  0.029376\n",
+  "stderr": ""
+ },
+ {
+  "code": "low_euribor_df = df[df['euribor_level'] == 'Low (<=3%)']\nprint(\"Low Euribor overall conversion:\", low_euribor_df['target'].mean())\nprint(\"\\nBy poutcome:\")\nprint(low_euribor_df.groupby('poutcome')['target'].agg(['count', 'mean']))\nprint(\"\\nBy contact:\")\nprint(low_euribor_df.groupby('contact')['target'].agg(['count', 'mean']))\nprint(\"\\nBy job (top 5):\")\nprint(low_euribor_df.groupby('job')['target'].agg(['count', 'mean']).sort_values(by='mean', ascending=False).head(5))\nprint(\"\\nBy campaign:\")\nprint(low_euribor_df.groupby('campaign_bin', observed=False)['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "Low Euribor overall conversion: 0.24455474885168174\n\nBy poutcome:\n             count      mean\npoutcome                    \nfailure       3553  0.163524\nnonexistent   8607  0.212501\nsuccess       1338  0.665919\n\nBy contact:\n           count      mean\ncontact                   \ncellular   12168  0.250904\ntelephone   1330  0.186466\n\nBy job (top 5):\n            count      mean\njob                        \nretired       924  0.418831\nstudent       682  0.382698\nunemployed    352  0.340909\nhousemaid     236  0.334746\nunknown        82  0.292683\n\nBy campaign:\n              count      mean\ncampaign_bin                 \n1              6583  0.267203\n2              3562  0.243683\n3              1513  0.252479\n4               747  0.210174\n5-10           1041  0.126801\n10+              52  0.057692\n",
+  "stderr": ""
+ },
+ {
+  "code": "original_calls = len(df)\noriginal_subs = df['target'].sum()\noriginal_rate = df['target'].mean()\n\noptimized_df = df[\n    (df['contact'] == 'cellular') &\n    (df['campaign'] <= 4) &\n    (~df['job'].isin(['blue-collar', 'services', 'entrepreneur']))\n]\n\nopt_calls = len(optimized_df)\nopt_subs = optimized_df['target'].sum()\nopt_rate = optimized_df['target'].mean()\n\nsaved_calls = original_calls - opt_calls\nlost_subs = original_subs - opt_subs\n\nprint(f\"Original Calls: {original_calls}\")\nprint(f\"Original Subscriptions: {original_subs} ({original_rate:.2%})\")\nprint(f\"Optimized Calls: {opt_calls} (saved {saved_calls} calls, or {saved_calls/original_calls:.1%} reduction)\")\nprint(f\"Optimized Subscriptions: {opt_subs} ({opt_rate:.2%})\")\nprint(f\"Lost Subscriptions: {lost_subs} (only {lost_subs/original_subs:.1%} of total subscriptions lost)\")\nprint(f\"Conversion rate improvement: from {original_rate:.2%} to {opt_rate:.2%}, a {opt_rate/original_rate - 1:.1%} lift!\")\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "Original Calls: 41188\nOriginal Subscriptions: 4640 (11.27%)\nOptimized Calls: 15927 (saved 25261 calls, or 61.3% reduction)\nOptimized Subscriptions: 2882 (18.10%)\nLost Subscriptions: 1758 (only 37.9% of total subscriptions lost)\nConversion rate improvement: from 11.27% to 18.10%, a 60.6% lift!\n",
+  "stderr": ""
+ },
+ {
+  "code": "# Categorize clients into segments\ndef get_segment(row):\n    if row['poutcome'] == 'success':\n        return 'Warm Leads (Prev Success)'\n    elif row['job'] in ['retired', 'student'] or row['age'] >= 60:\n        return 'High-Value Demographics (Seniors/Students/Retired)'\n    elif row['job'] in ['blue-collar', 'services', 'entrepreneur']:\n        return 'Underperforming Segments (Blue-collar/Services/Entrepreneur)'\n    else:\n        return 'Standard Segments (Admin/Tech/Management/Unemployed/etc.)'\n\ndf['segment'] = df.apply(get_segment, axis=1)\nsegment_stats = df.groupby('segment')['target'].agg(['count', 'mean']).sort_values(by='mean', ascending=False)\nsegment_stats['subs'] = df.groupby('segment')['target'].sum()\nsegment_stats['pct_of_total_subs'] = segment_stats['subs'] / df['target'].sum() * 100\nprint(segment_stats)\n",
+  "elapsed_s": 0.13,
+  "ok": true,
+  "stdout": "                                                    count      mean  subs  pct_of_total_subs\nsegment                                                                                     \nWarm Leads (Prev Success)                            1373  0.651129   894          19.267241\nHigh-Value Demographics (Seniors/Students/Retired)   2655  0.223729   594          12.801724\nStandard Segments (Admin/Tech/Management/Unempl...  22754  0.096115  2187          47.133621\nUnderperforming Segments (Blue-collar/Services/...  14406  0.066986   965          20.797414\n",
+  "stderr": ""
+ },
+ {
+  "code": "# Let's filter by Cellular and campaign <= 4\nfiltered_df = df[(df['contact'] == 'cellular') & (df['campaign'] <= 4)]\nprint(f\"Filtered DF size: {len(filtered_df)}\")\n\nfiltered_segment_stats = filtered_df.groupby('segment')['target'].agg(['count', 'mean']).sort_values(by='mean', ascending=False)\nfiltered_segment_stats['subs'] = filtered_df.groupby('segment')['target'].sum()\nfiltered_segment_stats['pct_of_total_subs'] = filtered_segment_stats['subs'] / df['target'].sum() * 100\nprint(filtered_segment_stats)\n",
+  "elapsed_s": 0.02,
+  "ok": true,
+  "stdout": "Filtered DF size: 23324\n                                                    count      mean  subs  pct_of_total_subs\nsegment                                                                                     \nWarm Leads (Prev Success)                            1221  0.663391   810          17.456897\nHigh-Value Demographics (Seniors/Students/Retired)   1738  0.284810   495          10.668103\nStandard Segments (Admin/Tech/Management/Unempl...  13186  0.127484  1681          36.228448\nUnderperforming Segments (Blue-collar/Services/...   7179  0.090403   649          13.987069\n",
+  "stderr": ""
+ },
+ {
+  "code": "cost_per_call = 5.0\nval_per_sub = 150.0\n\n# Current economics\ncurrent_cost = 41188 * cost_per_call\ncurrent_revenue = 4640 * val_per_sub\ncurrent_profit = current_revenue - current_cost\ncurrent_roi = current_profit / current_cost\n\n# Optimized economics (Filtered: cellular, <=4 attempts, excluding underperforming segments)\n# Let's use the actual counts from the filtered_df (excluding Underperforming Segments)\nopt_df = filtered_df[filtered_df['segment'] != 'Underperforming Segments (Blue-collar/Services/Entrepreneur)']\nopt_calls = len(opt_df)\nopt_subs = opt_df['target'].sum()\nopt_rate = opt_df['target'].mean()\n\nopt_cost = opt_calls * cost_per_call\nopt_revenue = opt_subs * val_per_sub\nopt_profit = opt_revenue - opt_cost\nopt_roi = opt_profit / opt_cost\n\nprint(f\"As-Is: Cost = ${current_cost:,.2f}, Revenue = ${current_revenue:,.2f}, Profit = ${current_profit:,.2f}, ROI = {current_roi:.1%}\")\nprint(f\"Opt: Cost = ${opt_cost:,.2f}, Revenue = ${opt_revenue:,.2f}, Profit = ${opt_profit:,.2f}, ROI = {opt_roi:.1%}\")\nprint(f\"Savings in cost: ${current_cost - opt_cost:,.2f}\")\nprint(f\"Change in Profit: ${opt_profit - current_profit:,.2f}\")\n",
+  "elapsed_s": 0.0,
+  "ok": true,
+  "stdout": "As-Is: Cost = $205,940.00, Revenue = $696,000.00, Profit = $490,060.00, ROI = 238.0%\nOpt: Cost = $80,725.00, Revenue = $447,900.00, Profit = $367,175.00, ROI = 454.8%\nSavings in cost: $125,215.00\nChange in Profit: $-122,885.00\n",
+  "stderr": ""
+ },
+ {
+  "code": "from scipy.stats import chi2_contingency\n\n# Chi-square test for day of week\ncontingency_table = pd.crosstab(df['day_of_week'], df['y'])\nchi2, p, dof, ex = chi2_contingency(contingency_table)\nprint(\"Day of week chi2 p-value:\", p)\nprint(df.groupby('day_of_week')['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.02,
+  "ok": true,
+  "stdout": "Day of week chi2 p-value: 2.9584820052785328e-05\n             count      mean\nday_of_week                 \nfri           7827  0.108087\nmon           8514  0.099483\nthu           8623  0.121188\ntue           8090  0.117800\nwed           8134  0.116671\n",
+  "stderr": ""
+ },
+ {
+  "code": "econ_cols = ['emp.var.rate', 'cons.price.idx', 'cons.conf.idx', 'euribor3m', 'nr.employed', 'target']\nprint(df[econ_cols].corr()['target'].sort_values())\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "nr.employed      -0.354678\neuribor3m        -0.307771\nemp.var.rate     -0.298334\ncons.price.idx   -0.136211\ncons.conf.idx     0.054878\ntarget            1.000000\nName: target, dtype: float64\n",
+  "stderr": ""
+ },
+ {
+  "code": "df['chrono_bin'] = pd.qcut(df.index, q=10, labels=[f'Q{i+1}' for i in range(10)])\nchrono_stats = df.groupby('chrono_bin', observed=False).agg(\n    mean_euribor=('euribor3m', 'mean'),\n    conversion_rate=('target', 'mean'),\n    count=('target', 'count')\n).reset_index()\nprint(chrono_stats)\n\nplt.figure(figsize=(10, 6))\nax1 = plt.gca()\nax2 = ax1.twinx()\n\nsns.lineplot(data=chrono_stats, x='chrono_bin', y='mean_euribor', marker='o', color='crimson', ax=ax1, linewidth=2.5, label='Euribor 3M (Left)')\nsns.lineplot(data=chrono_stats, x='chrono_bin', y='conversion_rate', marker='s', color='teal', ax=ax2, linewidth=2.5, label='Conversion Rate (Right)')\n\nax1.set_xlabel('Campaign Timeline (Deciles of Call Logs)', fontsize=12)\nax1.set_ylabel('Euribor 3-Month Interest Rate (%)', fontsize=12, color='crimson')\nax2.set_ylabel('Subscription Conversion Rate (%)', fontsize=12, color='teal')\n\nax1.tick_params(axis='y', labelcolor='crimson')\nax2.tick_params(axis='y', labelcolor='teal')\nax2.yaxis.set_major_formatter(plt.FuncFormatter(lambda y, _: f'{y:.0%}'))\n\nplt.title('Counter-Cyclical Nature of Term Deposits:\\nAs Interest Rates Crashed, Subscriptions Soared', fontsize=14, weight='bold')\nplt.tight_layout()\nplt.savefig('./figures/euribor_vs_conversion.png', dpi=300)\nplt.close()\n",
+  "elapsed_s": 0.19,
+  "ok": true,
+  "stdout": "  chrono_bin  mean_euribor  conversion_rate  count\n0         Q1      4.857164         0.027677   4119\n1         Q2      4.858984         0.035203   4119\n2         Q3      4.940855         0.042243   4119\n3         Q4      4.960661         0.066294   4118\n4         Q5      4.964897         0.062394   4119\n5         Q6      4.845047         0.054625   4119\n6         Q7      3.370420         0.101506   4118\n7         Q8      1.353676         0.119932   4119\n8         Q9      1.259862         0.157320   4119\n9        Q10      0.801608         0.459335   4119\n",
+  "stderr": ""
+ },
+ {
+  "code": "plt.figure(figsize=(9, 5.5))\nduration_stats = df.groupby('duration_bin', observed=False)['target'].mean().reset_index()\nsns.barplot(data=duration_stats, x='duration_bin', y='target', palette='Blues_d', hue='duration_bin', legend=False)\nplt.title('Conversion Rate by Call Duration', fontsize=14, weight='bold')\nplt.xlabel('Call Duration Range (Minutes)', fontsize=12)\nplt.ylabel('Subscription Rate (%)', fontsize=12)\nplt.gca().yaxis.set_major_formatter(plt.FuncFormatter(lambda y, _: f'{y:.0%}'))\nfor index, row in duration_stats.iterrows():\n    plt.text(index, row['target'] + 0.01, f'{row[\"target\"]:.1%}', color='black', ha=\"center\", weight='semibold')\nplt.tight_layout()\nplt.savefig('./figures/conversion_by_duration.png', dpi=300)\nplt.close()\n",
+  "elapsed_s": 0.11,
+  "ok": true,
+  "stdout": "",
+  "stderr": "findfont: Failed to find font weight semibold for Arial, now using 700.\n"
+ },
+ {
+  "code": "print(df[df['age_group'] == '25-34'].groupby('marital')['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "          count      mean\nmarital                  \ndivorced    925  0.085405\nmarried    7134  0.097281\nsingle     6750  0.142370\nunknown      38  0.157895\n",
+  "stderr": ""
+ },
+ {
+  "code": "print(df.groupby(['euribor_level', 'loan'])['target'].agg(['count', 'mean']))\n",
+  "elapsed_s": 0.01,
+  "ok": true,
+  "stdout": "                       count      mean\neuribor_level loan                    \nHigh (>3%)    no       22830  0.048620\n              unknown    671  0.032787\n              yes       4189  0.049415\nLow (<=3%)    no       11120  0.246403\n              unknown    319  0.266458\n              yes       2059  0.231180\n",
+  "stderr": ""
+ }
+]

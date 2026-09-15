@@ -1,0 +1,28 @@
+{
+ "id": "bike_sharing__gemini-3.8-flash",
+ "provider": "gemini",
+ "model": "gemini-3.8-flash",
+ "effort": "medium",
+ "dataset": "bike_sharing",
+ "dataset_files": [
+  "bike_sharing_day.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system.md",
+ "system_prompt_sha": "0bd6eba42b0a",
+ "user_prompt_sha": "c9bad5c15b67",
+ "started_at": "2026-09-14T16:03:52.513062+00:00",
+ "elapsed_s": 125.8,
+ "figures": [
+  "growth_trend_and_2013_outlook.png",
+  "rider_profiles_and_capacity_risk.png",
+  "weather_impact_and_temperature_curve.png"
+ ],
+ "report_chars": 22229,
+ "python_calls": 17,
+ "usage": {
+  "input_tokens": 288572,
+  "output_tokens": 13662
+ },
+ "rounds": 17
+}

@@ -1,0 +1,64 @@
+{
+ "id": "online_retail__claude",
+ "provider": "claude",
+ "model": "claude-haiku-4-5",
+ "dataset": "online_retail",
+ "dataset_files": [
+  "online_retail_II.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system_claude_cli.md",
+ "system_prompt_sha": "8ea8cd68cd36",
+ "user_prompt_sha": "710ac7c25b85",
+ "started_at": "2026-09-14T15:14:37.103158+00:00",
+ "elapsed_s": 249.5,
+ "figures": [
+  "01_revenue_by_country.png",
+  "02_cancellation_rates.png",
+  "03_top_customers.png",
+  "04_monthly_revenue.png",
+  "05_customer_distribution.png",
+  "06_customer_tiers.png"
+ ],
+ "report_chars": 14731,
+ "python_calls": null,
+ "usage": {
+  "input_tokens": 127,
+  "cache_creation_input_tokens": 33287,
+  "cache_read_input_tokens": 497537,
+  "output_tokens": 23568,
+  "output_tokens_details": {
+   "thinking_tokens": 840
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 33287,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "not_available",
+  "iterations": [
+   {
+    "input_tokens": 8,
+    "output_tokens": 3887,
+    "cache_read_input_tokens": 48169,
+    "cache_creation_input_tokens": 732,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 732
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard"
+ },
+ "total_cost_usd": 0.2342947,
+ "num_turns": 15,
+ "tool_calls": 14,
+ "session_id": "dc949e69-b106-4214-81ae-a2456a24cafe",
+ "stderr_tail": "",
+ "returncode": 0
+}

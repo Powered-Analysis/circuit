@@ -1,0 +1,31 @@
+{
+ "id": "bank_marketing__gemini",
+ "provider": "gemini",
+ "model": "gemini-3.5-flash",
+ "dataset": "bank_marketing",
+ "dataset_files": [
+  "bank_marketing.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system.md",
+ "system_prompt_sha": "0bd6eba42b0a",
+ "user_prompt_sha": "25ae81ff2151",
+ "started_at": "2026-09-14T15:14:51.912653+00:00",
+ "elapsed_s": 156.5,
+ "figures": [
+  "conversion_by_campaign_attempts.png",
+  "conversion_by_duration.png",
+  "conversion_by_job.png",
+  "conversion_by_month_channel.png",
+  "conversion_by_poutcome.png",
+  "euribor_chronological.png",
+  "euribor_vs_conversion.png"
+ ],
+ "report_chars": 16795,
+ "python_calls": 40,
+ "usage": {
+  "input_tokens": 588120,
+  "output_tokens": 10716
+ },
+ "rounds": 40
+}

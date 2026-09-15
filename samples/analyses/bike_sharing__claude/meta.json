@@ -1,0 +1,62 @@
+{
+ "id": "bike_sharing__claude",
+ "provider": "claude",
+ "model": "claude-haiku-4-5",
+ "dataset": "bike_sharing",
+ "dataset_files": [
+  "bike_sharing_day.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system_claude_cli.md",
+ "system_prompt_sha": "8ea8cd68cd36",
+ "user_prompt_sha": "c9bad5c15b67",
+ "started_at": "2026-09-14T15:11:50.807528+00:00",
+ "elapsed_s": 148.1,
+ "figures": [
+  "01_weather_season_impact.png",
+  "02_growth_trend.png",
+  "03_user_segments.png",
+  "04_weekly_pattern.png"
+ ],
+ "report_chars": 8293,
+ "python_calls": null,
+ "usage": {
+  "input_tokens": 141,
+  "cache_creation_input_tokens": 42551,
+  "cache_read_input_tokens": 474410,
+  "output_tokens": 17910,
+  "output_tokens_details": {
+   "thinking_tokens": 801
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 42551,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "not_available",
+  "iterations": [
+   {
+    "input_tokens": 10,
+    "output_tokens": 2333,
+    "cache_read_input_tokens": 42146,
+    "cache_creation_input_tokens": 405,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 405
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard"
+ },
+ "total_cost_usd": 0.222234,
+ "num_turns": 16,
+ "tool_calls": 15,
+ "session_id": "217a6124-6c92-4903-bcee-cb51587d04d3",
+ "stderr_tail": "",
+ "returncode": 0
+}

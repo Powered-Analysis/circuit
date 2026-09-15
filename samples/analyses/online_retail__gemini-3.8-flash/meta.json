@@ -1,0 +1,28 @@
+{
+ "id": "online_retail__gemini-3.8-flash",
+ "provider": "gemini",
+ "model": "gemini-3.8-flash",
+ "effort": "medium",
+ "dataset": "online_retail",
+ "dataset_files": [
+  "online_retail_II.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system.md",
+ "system_prompt_sha": "0bd6eba42b0a",
+ "user_prompt_sha": "710ac7c25b85",
+ "started_at": "2026-09-14T16:03:55.202078+00:00",
+ "elapsed_s": 162.0,
+ "figures": [
+  "chart1_revenue_concentration.png",
+  "chart2_cancellations_returns.png",
+  "chart3_customer_dynamics.png"
+ ],
+ "report_chars": 19834,
+ "python_calls": 25,
+ "usage": {
+  "input_tokens": 501464,
+  "output_tokens": 20519
+ },
+ "rounds": 25
+}

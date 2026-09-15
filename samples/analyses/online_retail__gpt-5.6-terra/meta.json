@@ -1,0 +1,24 @@
+{
+ "id": "online_retail__gpt-5.6-terra",
+ "provider": "openai",
+ "model": "gpt-5.6-terra",
+ "effort": "medium",
+ "dataset": "online_retail",
+ "dataset_files": [
+  "online_retail_II.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system.md",
+ "system_prompt_sha": "0bd6eba42b0a",
+ "user_prompt_sha": "710ac7c25b85",
+ "started_at": "2026-09-14T16:03:51.166834+00:00",
+ "elapsed_s": 156.8,
+ "figures": [],
+ "report_chars": 12454,
+ "python_calls": 10,
+ "usage": {
+  "input_tokens": 92356,
+  "output_tokens": 10130
+ },
+ "rounds": 10
+}

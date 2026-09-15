@@ -1,0 +1,26 @@
+{
+ "id": "bank_marketing__gpt-5.6-terra",
+ "provider": "openai",
+ "model": "gpt-5.6-terra",
+ "effort": "medium",
+ "dataset": "bank_marketing",
+ "dataset_files": [
+  "bank_marketing.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system.md",
+ "system_prompt_sha": "0bd6eba42b0a",
+ "user_prompt_sha": "25ae81ff2151",
+ "started_at": "2026-09-14T16:03:49.744264+00:00",
+ "elapsed_s": 128.9,
+ "figures": [
+  "term_deposit_key_rates.png"
+ ],
+ "report_chars": 12332,
+ "python_calls": 7,
+ "usage": {
+  "input_tokens": 46070,
+  "output_tokens": 8041
+ },
+ "rounds": 7
+}

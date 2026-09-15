@@ -1,0 +1,64 @@
+{
+ "id": "online_retail__claude-sonnet-5",
+ "provider": "claude",
+ "model": "claude-sonnet-5",
+ "effort": "medium",
+ "dataset": "online_retail",
+ "dataset_files": [
+  "online_retail_II.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system_claude_cli.md",
+ "system_prompt_sha": "8ea8cd68cd36",
+ "user_prompt_sha": "710ac7c25b85",
+ "started_at": "2026-09-14T16:04:20.205468+00:00",
+ "elapsed_s": 228.6,
+ "figures": [
+  "customer_pareto.png",
+  "monthly_cancel_rate.png",
+  "new_customers_by_month.png",
+  "revenue_by_country.png",
+  "top_decile_revenue_trend.png"
+ ],
+ "report_chars": 10341,
+ "python_calls": null,
+ "usage": {
+  "input_tokens": 40,
+  "cache_creation_input_tokens": 42157,
+  "cache_read_input_tokens": 840307,
+  "output_tokens": 18444,
+  "output_tokens_details": {
+   "thinking_tokens": 1060
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 42157,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "not_available",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 3797,
+    "cache_read_input_tokens": 62961,
+    "cache_creation_input_tokens": 120,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 120
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard"
+ },
+ "total_cost_usd": 0.5212094,
+ "num_turns": 20,
+ "tool_calls": 19,
+ "session_id": "68576505-e3db-447c-8850-6e05ac58ef9e",
+ "stderr_tail": "",
+ "returncode": 0
+}

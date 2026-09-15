@@ -1,0 +1,8 @@
+# Python env for the generation harness (rebuild: uv venv .venv && uv pip install --python .venv/bin/python pandas numpy matplotlib scipy statsmodels scikit-learn openpyxl seaborn python-docx)
+.venv/
+# Raw downloads and the large derived CSV are rebuilt by datasets/fetch_datasets.sh
+datasets/raw/
+datasets/prepared/online_retail_II.csv
+datasets/prepared/bank_marketing.csv
+# scratch objects a model happened to pickle during a run
+analyses/*/workdir/*.pkl

@@ -1,0 +1,27 @@
+{
+ "id": "online_retail__gemini",
+ "provider": "gemini",
+ "model": "gemini-3.5-flash",
+ "dataset": "online_retail",
+ "dataset_files": [
+  "online_retail_II.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system.md",
+ "system_prompt_sha": "0bd6eba42b0a",
+ "user_prompt_sha": "710ac7c25b85",
+ "started_at": "2026-09-14T15:19:40.837000+00:00",
+ "elapsed_s": 173.2,
+ "figures": [
+  "customer_concentration.png",
+  "customer_segments_yoy.png",
+  "monthly_performance.png"
+ ],
+ "report_chars": 15418,
+ "python_calls": 38,
+ "usage": {
+  "input_tokens": 750436,
+  "output_tokens": 15104
+ },
+ "rounds": 38
+}

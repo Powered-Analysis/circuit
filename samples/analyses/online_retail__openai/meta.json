@@ -1,0 +1,28 @@
+{
+ "id": "online_retail__openai",
+ "provider": "openai",
+ "model": "gpt-5-mini",
+ "dataset": "online_retail",
+ "dataset_files": [
+  "online_retail_II.csv"
+ ],
+ "careful_variant": false,
+ "system_prompt_file": "system.md",
+ "system_prompt_sha": "0bd6eba42b0a",
+ "user_prompt_sha": "710ac7c25b85",
+ "started_at": "2026-09-14T15:14:56.493835+00:00",
+ "elapsed_s": 180.0,
+ "figures": [
+  "lorenz_customers.png",
+  "top10_countries.png",
+  "top20_products.png",
+  "top50_quarterly.png"
+ ],
+ "report_chars": 12543,
+ "python_calls": 17,
+ "usage": {
+  "input_tokens": 124256,
+  "output_tokens": 9410
+ },
+ "rounds": 17
+}
