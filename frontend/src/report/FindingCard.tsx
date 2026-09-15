@@ -85,7 +85,7 @@ function VoteButton({ direction, active, disabled, onClick }: VoteButtonProps) {
           ? 'Mark this finding as helpful for improving your analysis'
           : 'Mark this finding as not helpful for improving your analysis'
       }
-      className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`flex h-6 w-6 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 disabled:cursor-not-allowed disabled:opacity-50 ${
         active
           ? 'border-slate-900 bg-slate-900 text-white'
           : 'border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-600'
@@ -121,13 +121,20 @@ export function FindingCard({
     onChatAboutFinding(prompt)
   }
 
+  /*
+    Compact, notification-sized card (PRD 3 / PRD 10 card contents, unchanged in
+    kind): tight vertical rhythm, the remediation outlook as a muted one-liner
+    under the title, and a single footer row holding the chat button and the
+    vote control. `h-full` + `mt-auto` on the footer keep footers aligned when
+    cards sit side by side in the report's two-column grid (ReportView).
+  */
   return (
     <article
-      className={`rounded-lg border border-slate-200 bg-white p-4 ${
+      className={`flex h-full flex-col rounded-lg border border-slate-200 bg-white p-4 ${
         isCritical ? 'border-l-4 border-l-red-600' : 'border-l-4 border-l-amber-500'
       }`}
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
           {categoryLabel}
         </span>
@@ -146,46 +153,45 @@ export function FindingCard({
         )}
       </div>
 
-      <h3 className="mt-3 text-sm font-semibold text-slate-900">{finding.title}</h3>
+      <h3 className="mt-2 text-sm font-semibold leading-snug text-slate-900">{finding.title}</h3>
 
-      <p className="mt-3 text-sm text-slate-700">
-        <span className="font-medium text-slate-500">Remediation outlook: </span>
+      <p className="mt-1 text-xs leading-snug text-slate-500">
+        <span className="font-medium">Remediation outlook: </span>
         {finding.remediation_outlook}
       </p>
 
-      <blockquote className="mt-3 border-l-2 border-slate-200 pl-3 text-sm italic text-slate-600">
+      <blockquote className="mt-2 border-l-2 border-slate-200 pl-3 text-sm italic leading-snug text-slate-600">
         {finding.evidence}
       </blockquote>
 
-      <p className="mt-3 text-sm text-slate-700">{finding.explanation}</p>
+      <p className="mt-2 text-sm leading-snug text-slate-700">{finding.explanation}</p>
 
-      <p className="mt-3 text-sm text-slate-700">
+      <p className="mt-2 text-sm leading-snug text-slate-700">
         <span className="font-medium text-slate-500">Next step: </span>
         {finding.next_step}
       </p>
 
-      <div className="mt-3">
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
         <button
           type="button"
           onClick={handleChatAboutFinding}
           disabled={chatDisabled}
           aria-label={`Chat about this ${categoryLabel} finding`}
-          className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Chat about this finding
         </button>
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-slate-500">Helpful?</span>
+          <VoteButton direction="up" active={vote === 'up'} disabled={pending} onClick={() => void castVote('up')} />
+          <VoteButton direction="down" active={vote === 'down'} disabled={pending} onClick={() => void castVote('down')} />
+        </div>
       </div>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-        <span className="text-xs text-slate-500">Was this finding helpful for improving your analysis?</span>
-        <VoteButton direction="up" active={vote === 'up'} disabled={pending} onClick={() => void castVote('up')} />
-        <VoteButton direction="down" active={vote === 'down'} disabled={pending} onClick={() => void castVote('down')} />
-        {error && (
-          <span role="alert" className="text-xs text-red-600">
-            {error}
-          </span>
-        )}
-      </div>
+      {error && (
+        <span role="alert" className="mt-1 text-xs text-red-600">
+          {error}
+        </span>
+      )}
     </article>
   )
 }
