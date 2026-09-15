@@ -38,6 +38,8 @@ export interface UseSubmissionResult {
   submissionError: SubmissionErrorState | null
   report: ReportPayload | null
   submit: () => Promise<void>
+  /** Re-runs the exact submission behind the current report, so the report's technical-failure "resubmit" affordance stays correct even after "New review" blanked the live draft. */
+  resubmit: () => Promise<void>
   resetForm: () => void
 }
 
@@ -110,86 +112,106 @@ export function useSubmission(options: UseSubmissionOptions = {}): UseSubmission
     setFileRejections([])
     setSubmissionError(null)
     setProgress(null)
-    setReport(null)
     setPhase('form')
+    // why: the completed report is the "Current review" — per issue #283 it is
+    // only replaced by a new successful submission (or lost when the page/session
+    // tears down), never wiped by returning to the blank form.
   }, [])
 
-  const submit = useCallback(async () => {
-    if (submittingRef.current) return
-    submittingRef.current = true
-    setSubmissionError(null)
-    setProgress(null)
-    setPhase('loading')
+  const lastSubmittedRef = useRef<{ text: string; attachments: PendingAttachment[] }>({
+    text: '',
+    attachments: [],
+  })
 
-    try {
-      const headers = await getAuthHeaders()
-      const form = new FormData()
-      const trimmedText = text.trim()
-      if (trimmedText) form.append('text', trimmedText)
-      for (const attachment of attachments) {
-        // Rewrap so the resolved MIME type rides the multipart part's Content-Type.
-        // A File whose browser-reported `.type` is empty (common for .md/.rtf) would
-        // otherwise serialize as application/octet-stream and be rejected by the
-        // server's Gate 1 — defeating the client-side classification we just did.
-        const upload = new File([attachment.file], attachment.file.name, {
-          type: attachment.mimeType,
+  const runReview = useCallback(
+    async (reviewText: string, reviewAttachments: PendingAttachment[]) => {
+      if (submittingRef.current) return
+      submittingRef.current = true
+      setSubmissionError(null)
+      setProgress(null)
+      setPhase('loading')
+
+      try {
+        const headers = await getAuthHeaders()
+        const form = new FormData()
+        const trimmedText = reviewText.trim()
+        if (trimmedText) form.append('text', trimmedText)
+        for (const attachment of reviewAttachments) {
+          // Rewrap so the resolved MIME type rides the multipart part's Content-Type.
+          // A File whose browser-reported `.type` is empty (common for .md/.rtf) would
+          // otherwise serialize as application/octet-stream and be rejected by the
+          // server's Gate 1 — defeating the client-side classification we just did.
+          const upload = new File([attachment.file], attachment.file.name, {
+            type: attachment.mimeType,
+          })
+          form.append('files', upload, upload.name)
+        }
+
+        const response = await fetch(apiUrl('/api/submissions'), {
+          method: 'POST',
+          body: form,
+          headers,
         })
-        form.append('files', upload, upload.name)
-      }
 
-      const response = await fetch(apiUrl('/api/submissions'), {
-        method: 'POST',
-        body: form,
-        headers,
-      })
-
-      if (!response.ok) {
-        const detail = await readErrorDetail(response)
-        setSubmissionError({ kind: 'retryable', message: detail ?? GENERIC_SERVER_ERROR_MESSAGE })
-        setPhase('form')
-        return
-      }
-
-      for await (const { event, data } of readSseStream(response)) {
-        if (event === 'progress') {
-          setProgress(data as ProgressPayload)
-        } else if (event === 'context_rejected') {
-          const payload = data as { rejection_type: string; message: string }
-          const copy = REJECTION_COPY[payload.rejection_type] ?? payload.message
-          setSubmissionError({ kind: 'context_rejected', message: copy })
+        if (!response.ok) {
+          const detail = await readErrorDetail(response)
+          setSubmissionError({ kind: 'retryable', message: detail ?? GENERIC_SERVER_ERROR_MESSAGE })
           setPhase('form')
-          return
-        } else if (event === 'error') {
-          const payload = data as { code: string; message: string }
-          if (payload.code === 'rate_limited') {
-            setSubmissionError({ kind: 'rate_limited', message: payload.message })
-          } else if (GATE1_ERROR_CODES.has(payload.code)) {
-            setSubmissionError({ kind: 'gate1', message: payload.message })
-          } else {
-            setSubmissionError({ kind: 'retryable', message: GENERIC_REVIEW_ERROR_MESSAGE })
-          }
-          setPhase('form')
-          return
-        } else if (event === 'review_failed') {
-          const payload = data as { message: string }
-          setSubmissionError({ kind: 'retryable', message: payload.message })
-          setPhase('form')
-          return
-        } else if (event === 'report') {
-          setReport(data as ReportPayload)
-          setPhase('complete')
           return
         }
-        // Unknown event names are ignored for forward-compat.
+
+        for await (const { event, data } of readSseStream(response)) {
+          if (event === 'progress') {
+            setProgress(data as ProgressPayload)
+          } else if (event === 'context_rejected') {
+            const payload = data as { rejection_type: string; message: string }
+            const copy = REJECTION_COPY[payload.rejection_type] ?? payload.message
+            setSubmissionError({ kind: 'context_rejected', message: copy })
+            setPhase('form')
+            return
+          } else if (event === 'error') {
+            const payload = data as { code: string; message: string }
+            if (payload.code === 'rate_limited') {
+              setSubmissionError({ kind: 'rate_limited', message: payload.message })
+            } else if (GATE1_ERROR_CODES.has(payload.code)) {
+              setSubmissionError({ kind: 'gate1', message: payload.message })
+            } else {
+              setSubmissionError({ kind: 'retryable', message: GENERIC_REVIEW_ERROR_MESSAGE })
+            }
+            setPhase('form')
+            return
+          } else if (event === 'review_failed') {
+            const payload = data as { message: string }
+            setSubmissionError({ kind: 'retryable', message: payload.message })
+            setPhase('form')
+            return
+          } else if (event === 'report') {
+            setReport(data as ReportPayload)
+            setPhase('complete')
+            return
+          }
+          // Unknown event names are ignored for forward-compat.
+        }
+      } catch {
+        setSubmissionError({ kind: 'retryable', message: GENERIC_SERVER_ERROR_MESSAGE })
+        setPhase('form')
+      } finally {
+        submittingRef.current = false
+        onSettled?.()
       }
-    } catch {
-      setSubmissionError({ kind: 'retryable', message: GENERIC_SERVER_ERROR_MESSAGE })
-      setPhase('form')
-    } finally {
-      submittingRef.current = false
-      onSettled?.()
-    }
-  }, [text, attachments, onSettled])
+    },
+    [onSettled],
+  )
+
+  const submit = useCallback(async () => {
+    lastSubmittedRef.current = { text, attachments }
+    return runReview(text, attachments)
+  }, [runReview, text, attachments])
+
+  const resubmit = useCallback(
+    () => runReview(lastSubmittedRef.current.text, lastSubmittedRef.current.attachments),
+    [runReview],
+  )
 
   return {
     text,
@@ -205,6 +227,7 @@ export function useSubmission(options: UseSubmissionOptions = {}): UseSubmission
     submissionError,
     report,
     submit,
+    resubmit,
     resetForm,
   }
 }

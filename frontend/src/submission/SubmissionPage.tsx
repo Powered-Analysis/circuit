@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { apiUrl, getAuthHeaders } from '../lib/api'
 import { RESUBMIT_LABEL } from '../report/constants'
-import { ReportView } from '../report/ReportView'
 import { PRIVACY_CONSENT_STORAGE_KEY } from './constants'
 import { LoadingState } from './LoadingState'
 import { PrivacyDisclosureModal } from './PrivacyDisclosure'
@@ -39,14 +38,15 @@ async function recordConsentServerSide(): Promise<void> {
 }
 
 interface SubmissionPageProps {
-  /** Lifted into AppShell so the nav bar can tell whether a report is showing — see AppShell's `showingReport`. */
+  /** Lifted into AppShell so the nav bar can tell whether a report is showing — see AppShell's `hasReport`. */
   submission: UseSubmissionResult
   rateLimit: UseRateLimitResult
 }
 
 /**
- * Orchestrates the single-page submission flow: form -> loading -> report,
- * plus first-session privacy gating.
+ * Orchestrates the compose flow: form -> loading, plus first-session privacy
+ * gating. The report itself is rendered by AppShell (see `hasReport`) so it
+ * stays mounted while the user visits other tabs.
  */
 export function SubmissionPage({ submission, rateLimit }: SubmissionPageProps) {
   const { user } = useAuth()
@@ -75,8 +75,8 @@ export function SubmissionPage({ submission, rateLimit }: SubmissionPageProps) {
     if (!submission.report) {
       // Defensive fallback for a `complete` phase with no report payload. Like a
       // per-category technical failure (ReportView `onResubmit`), this isn't the
-      // user's fault, so retain-and-retry: `submit()` re-runs the still-resident
-      // draft rather than making them re-enter it. (`resetForm` would wipe it.)
+      // user's fault, so retain-and-retry: `resubmit()` re-runs the exact submission
+      // that produced this state, independent of the live draft.
       return (
         <div className="mx-auto max-w-2xl px-6 py-16 text-center">
           <h2 className="text-xl font-semibold text-slate-900">Review complete.</h2>
@@ -85,7 +85,7 @@ export function SubmissionPage({ submission, rateLimit }: SubmissionPageProps) {
           </p>
           <button
             type="button"
-            onClick={() => void submission.submit()}
+            onClick={() => void submission.resubmit()}
             className="mt-6 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
           >
             {RESUBMIT_LABEL}
@@ -93,14 +93,10 @@ export function SubmissionPage({ submission, rateLimit }: SubmissionPageProps) {
         </div>
       )
     }
-
-    return (
-      <ReportView
-        report={submission.report}
-        onResubmit={() => void submission.submit()}
-        onStartNewReview={submission.resetForm}
-      />
-    )
+    // The completed report is rendered by AppShell (kept mounted across tabs);
+    // render nothing here so the compose form never flashes over the finished
+    // report in the frame before AppShell switches to the "Current review" tab.
+    return null
   }
 
   return (
