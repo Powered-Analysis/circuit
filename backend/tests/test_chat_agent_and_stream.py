@@ -65,6 +65,7 @@ from app.models.output import (
     ReviewerResult,
     ReviewerStatus,
     Severity,
+    UnavailableCategory,
     Verdict,
 )
 
@@ -522,3 +523,115 @@ def test_context_block_distinguishes_no_findings_inconclusive_and_unavailable():
     assert "Status: unavailable (timeout)" in block
     assert "12% of rows have a null revenue field" in block
     assert "not fixable" in block
+
+
+# ── _build_context_block: report-derived grounding (issue #254 / PR #256) ───
+# Issue #254's suggested fix (c): "take severity counts from the report
+# structure, not from the model's own tally" — case 16 of the C38 smoke test
+# had the chat agent hand-tally 4 critical/10 standard against a true 5/9.
+# The `_report()` helper above always builds a zero-finding, zero-unavailable
+# report, so none of the lines these tests pin were exercised by any existing
+# test.
+
+def _finding(severity: Severity, category: ReviewerCategory = ReviewerCategory.measurement) -> Finding:
+    return Finding(
+        error_category=category,
+        severity=severity,
+        title="stub finding",
+        remediation_outlook="unclear",
+        evidence="stub evidence",
+        explanation="stub explanation",
+        next_step="stub next step",
+    )
+
+
+def _report_with(
+    findings=None, inconclusive_categories=None, unavailable_categories=None
+) -> AssembledReport:
+    findings = findings or []
+    return AssembledReport(
+        request_id=uuid4(),
+        session_id="sess-1",
+        verdict=Verdict.needs_revision,
+        finding_count=len(findings),
+        highest_severity=None,
+        findings=findings,
+        findings_by_category={},
+        inconclusive_categories=inconclusive_categories or [],
+        unavailable_categories=unavailable_categories or [],
+        permalink="/reports/sess-1",
+    )
+
+
+def test_context_block_severity_counts_are_computed_from_findings_not_asserted():
+    """Issue #254 case 16: the report had 5 Critical / 9 Standard, but the
+    chat agent's answer said '4 total' / '10 total' and misfiled one
+    Critical as Standard. The fix moved this into a report-derived line the
+    agent is told to use verbatim — this pins the line's arithmetic against
+    a report whose severities are NOT evenly split, so a swapped or
+    off-by-one count would be caught."""
+    report = _report_with(
+        findings=[
+            _finding(Severity.critical),
+            _finding(Severity.critical),
+            _finding(Severity.critical),
+            _finding(Severity.standard),
+            _finding(Severity.standard),
+        ]
+    )
+    state = _state()
+    state.report = report
+
+    block = agent_mod._build_context_block(state)
+
+    assert "Findings by severity — critical: 3, standard: 2" in block
+
+
+def test_context_block_severity_counts_are_zero_for_a_clean_report():
+    state = _state()
+    state.report = _report_with(findings=[])
+
+    block = agent_mod._build_context_block(state)
+
+    assert "Findings by severity — critical: 0, standard: 0" in block
+
+
+def test_context_block_names_report_level_inconclusive_categories():
+    """Distinct from the per-reviewer 'Status: inconclusive' text asserted
+    above — this is the REPORT SUMMARY-level rollup the system prompt's
+    COMPLETENESS AND VERIFICATION rule tells the agent to check before a
+    prioritization/communication answer (issue #254 case 12)."""
+    state = _state()
+    state.report = _report_with(inconclusive_categories=[ReviewerCategory.dgp])
+
+    block = agent_mod._build_context_block(state)
+
+    assert "Inconclusive categories (insufficient information to assess): dgp" in block
+
+
+def test_context_block_omits_inconclusive_and_unavailable_lines_when_none():
+    state = _state()
+    state.report = _report_with()
+
+    block = agent_mod._build_context_block(state)
+
+    assert "Inconclusive categories" not in block
+    assert "Unavailable categories" not in block
+
+
+def test_context_block_names_report_level_unavailable_categories():
+    """Issue #254 case 12: Measurement and Size and Variance had failed for
+    that submission, and the 'where should I focus first?' answer never
+    mentioned it. This is the report-level rollup line the agent is told to
+    check, independent of any one reviewer_results entry."""
+    state = _state()
+    state.report = _report_with(
+        unavailable_categories=[
+            UnavailableCategory(category=ReviewerCategory.measurement, reason="timeout"),
+            UnavailableCategory(category=ReviewerCategory.size_and_variance, reason="timeout"),
+        ]
+    )
+
+    block = agent_mod._build_context_block(state)
+
+    assert "Unavailable categories (technical failure): measurement, size_and_variance" in block
