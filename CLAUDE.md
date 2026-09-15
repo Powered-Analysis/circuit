@@ -9,7 +9,7 @@ A **skeptical reviewer for AI-generated analysis** aimed at non-technical busine
 ## Repo layout
 
 - `backend/` — the entire application: a FastAPI + async Python service (Python 3.12+, managed with `uv`). This is where nearly all work happens.
-- `frontend/` — currently only `test_harness.html`, a single-file local dev harness that drives the SSE endpoints by hand. There is no real frontend build yet.
+- `frontend/` — a Vite + React + TypeScript SPA (see `frontend/README.md`), served by the FastAPI backend in production. Also holds `test_harness.html`, a single-file local dev harness that drives the SSE endpoints by hand without needing the full SPA running.
 - `refs/circuit-prds/` — read-only PRD submodule (see below). The `PRD N` references throughout the backend code point at specs in here.
 
 ## Backend commands
@@ -20,13 +20,13 @@ All commands run from `backend/`. Dependencies are managed by `uv` (`pyproject.t
 ./run.sh                              # dev server: uvicorn on :8080 with --reload (needs local Postgres + uv)
 uv sync                              # install/refresh dependencies
 psql $DATABASE_URL -f app/db/schema.sql   # create/upgrade the DB schema (idempotent, safe to re-run)
-uv run pytest                        # run tests (asyncio_mode=auto; no test suite exists yet)
+uv run pytest                        # run tests (asyncio_mode=auto; ~57 test files in backend/tests/)
 uv run pytest path/to/test_x.py::test_name   # run a single test
 ```
 
 Config comes from `backend/.env` (copy from `.env.example`). Key vars: `DATABASE_URL`, `ANTHROPIC_API_KEY`. Model choices and timeouts live in `app/config.py` (`reviewer_model`, `chat_model`, `reviewer_timeout_seconds`).
 
-Manual end-to-end testing: start the server, then open `frontend/test_harness.html` in a browser (it talks to `http://localhost:8080`).
+Manual end-to-end testing: start the backend, then run `npm run dev` in `frontend/` (see `frontend/README.md`) for the full SPA against it. `frontend/test_harness.html` still works as a lightweight fallback that drives the SSE endpoints directly against `http://localhost:8080` without needing the SPA running.
 
 ## Architecture
 
