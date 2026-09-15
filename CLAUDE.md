@@ -9,7 +9,7 @@ A **skeptical reviewer for AI-generated analysis** aimed at non-technical busine
 ## Repo layout
 
 - `backend/` — the entire application: a FastAPI + async Python service (Python 3.12+, managed with `uv`). This is where nearly all work happens.
-- `frontend/` — currently only `test_harness.html`, a single-file local dev harness that drives the SSE endpoints by hand. There is no real frontend build yet.
+- `frontend/` — a Vite + React + TypeScript SPA (see `frontend/README.md`), served by the FastAPI backend in production. Also holds `test_harness.html`, a single-file local dev harness that drives the SSE endpoints by hand without needing the full SPA running.
 - `refs/circuit-prds/` — read-only PRD submodule (see below). The `PRD N` references throughout the backend code point at specs in here.
 
 ## Backend commands
