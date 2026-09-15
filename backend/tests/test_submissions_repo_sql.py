@@ -21,6 +21,12 @@ Public interface under test: `app.db.repos.submissions.create_submission`,
 `asyncpg.Pool` SQL, against the real `submissions` / `submission_text`
 tables in `app/db/schema.sql`.
 
+Also covers issue #88 ("Remove hardcoded `model_version`"), landed directly
+to `main` in commit d88bfee: `model_version` must be sourced from
+`settings.reviewer_model` "so changing that one setting moves both the
+running model and the logged value together" -- not a hardcoded literal
+independent of config.
+
 `test_report_recovery_sharing.py` already covers `app/api/reports.py`'s
 routes, but mocks every one of these repo functions at their call boundary
 (its own docstring says so explicitly) -- so the actual SQL these functions
@@ -42,6 +48,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.config import settings
 from app.db.repos.submissions import (
     create_submission,
     get_or_create_share_slug,
@@ -139,6 +146,23 @@ async def test_create_submission_on_conflict_does_nothing_on_a_repeat_call(_clea
 
     text = await pool.fetchval("SELECT input_text FROM submission_text WHERE request_id = $1", request_id)
     assert text == "first text", "submission_text is also ON CONFLICT DO NOTHING -- the retry must not overwrite it"
+
+
+@pytest.mark.asyncio
+async def test_create_submission_writes_model_version_from_reviewer_model_setting(_cleanup, monkeypatch):
+    """Issue #88: model_version must track settings.reviewer_model, not a
+    hardcoded literal -- changing the setting must change the logged value."""
+    pool, request_ids = _cleanup
+    monkeypatch.setattr(settings, "reviewer_model", "test-model-xyz")
+    inp = _input()
+    request_ids.append(inp.request_id)
+
+    await create_submission(pool, inp, validated=True)
+
+    model_version = await pool.fetchval(
+        "SELECT model_version FROM submissions WHERE request_id = $1", inp.request_id
+    )
+    assert model_version == "test-model-xyz"
 
 
 # ── get_submission_owner ──────────────────────────────────────────────────
