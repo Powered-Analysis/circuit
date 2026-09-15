@@ -13,10 +13,14 @@ connection-pooler failure" — while a request that reaches a *delivered
 determination* (a content rejection, or a real report) keeps its charge,
 consistent with PRD 8's "increment ... on every accepted submission."
 
-Governing PRD for one boundary case (see test_open_discrepancies.py's
-extraction_error pin, filed alongside this suite): PRD 4a classifies
-extraction_error as user-fault, not a system failure — that pin, not this
-file, is where that divergence is tracked.
+One boundary case — extraction_error — was originally pinned as a spec-vs-code
+discrepancy in test_open_discrepancies.py against PRD 4a's user-fault
+classification. On PR #271's review (2026-09-15), Nicky arbitrated that the
+refund is canonical: extraction_error keeps its user-fault classification for
+logging/alerting (PRD 4a/PRD 11 — never pages the operator), but the
+rate-limit slot is still refunded. PRD 4a's prose update to reflect this is
+tracked in issue #273. That case now lives here as a plain passing test,
+`test_extraction_error_refunds_the_reservation`, rather than as a pin.
 
 Closed by PR #270. Exercised against `app.dispatcher.dispatcher.dispatch`'s
 public SSE contract, following the `patch.object(dispatcher_mod, ...)`
@@ -101,6 +105,21 @@ def _failed_context_result() -> ContextReviewerResult:
     )
 
 
+def _extraction_error_context_result() -> ContextReviewerResult:
+    """A Gate-1-accepted attachment whose bytes could not be parsed server-side
+    (corrupt/unreadable .docx or .rtf) — user-fault per PRD 4a/PRD 11, but per
+    Nicky's PR #271 review arbitration, the rate-limit slot is still refunded."""
+    return ContextReviewerResult(
+        context_approved=False,
+        reasoning_summary="Attachment text extraction failed; the submission could not be read.",
+        status=ContextStatus.extraction_error,
+        started_at=datetime.now(timezone.utc),
+        completed_at=datetime.now(timezone.utc),
+        latency_ms=1,
+        reviewer_backend="stub",
+    )
+
+
 def _clean_result(category: ReviewerCategory) -> ReviewerResult:
     return ReviewerResult(
         category=category,
@@ -151,6 +170,31 @@ async def test_context_reviewer_execution_failure_refunds_the_reservation():
          patch.object(
              dispatcher_mod, "_run_context_reviewer_with_timeout",
              AsyncMock(return_value=_failed_context_result()),
+         ), \
+         patch.object(dispatcher_mod, "release_increment", release_mock):
+        user_id = uuid4()
+        chunks = [c async for c in dispatcher_mod.dispatch(_make_input(user_id), pool="pool-sentinel")]
+
+    events = _parse_sse_events(chunks)
+    assert events[-1][0] == "error"
+    release_mock.assert_awaited_once_with("pool-sentinel", user_id, _RESERVED_DAY)
+
+
+async def test_extraction_error_refunds_the_reservation():
+    """Nicky's PR #271 review arbitration: extraction_error (a Gate-1-accepted
+    attachment that failed server-side parsing) is user-fault for logging/
+    alerting purposes (PRD 4a/PRD 11), but still refunds the rate-limit slot,
+    same as the other context-reviewer execution-failure paths. Canonical
+    behavior — issue #273 tracks updating PRD 4a's prose to match."""
+    release_mock = AsyncMock()
+
+    with patch.object(dispatcher_mod, "create_submission", AsyncMock()), \
+         patch.object(dispatcher_mod, "_persist_attachments", AsyncMock()), \
+         patch.object(dispatcher_mod, "check_and_increment", AsyncMock(return_value=_reserved_status())), \
+         patch.object(dispatcher_mod, "write_context_log", AsyncMock()), \
+         patch.object(
+             dispatcher_mod, "_run_context_reviewer_with_timeout",
+             AsyncMock(return_value=_extraction_error_context_result()),
          ), \
          patch.object(dispatcher_mod, "release_increment", release_mock):
         user_id = uuid4()
