@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 
 import asyncpg
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class RateLimitStatus(BaseModel):
@@ -12,6 +12,13 @@ class RateLimitStatus(BaseModel):
     used: int
     remaining: int
     resets_at: datetime
+    # Internal carrier for the UTC day this reservation was booked on, so
+    # release_increment can scope a refund to the exact day-epoch it's undoing
+    # (issue #266) and never credit a later epoch across a UTC-midnight rollover.
+    # Populated only by check_and_increment; excluded from serialization so the
+    # public /api/rate-limit remaining-count contract (PRD 8/PRD 10) is unchanged
+    # (resets_at already conveys the reset boundary to clients).
+    last_reset: date | None = Field(default=None, exclude=True)
 
 
 def _next_utc_midnight() -> datetime:
@@ -52,9 +59,58 @@ async def check_and_increment(pool: asyncpg.Pool, user_id: UUID) -> RateLimitSta
             WHERE (CASE WHEN rate_limits.last_reset < (now() at time zone 'utc')::date
                         THEN 0 ELSE rate_limits.daily_used END)
                   < rate_limits.daily_limit
+            RETURNING daily_used, daily_limit, last_reset
+            """,
+            user_id,
+        )
+
+    if row is None:
+        return None
+
+    return RateLimitStatus(
+        limit=row["daily_limit"],
+        used=row["daily_used"],
+        remaining=max(0, row["daily_limit"] - row["daily_used"]),
+        resets_at=_next_utc_midnight(),
+        last_reset=row["last_reset"],
+    )
+
+
+async def release_increment(pool: asyncpg.Pool, user_id: UUID, reserved_day: date) -> RateLimitStatus | None:
+    """Compensating release of a reserved daily-cap slot (issue #266 / PRD 8).
+
+    Used when a submission that already passed check_and_increment fails
+    server-side before ever delivering a report — the reservation shouldn't
+    cost the user a critique for a bad server window. Like check_and_increment,
+    this is a single statement, so it's race-safe: the row-level UPDATE can't
+    interleave with a concurrent increment or release on the same row.
+
+    `reserved_day` is the UTC day (RateLimitStatus.last_reset) captured at the
+    moment the reservation was made — the WHERE clause matches that *captured
+    epoch* rather than recomputing "today" at refund time. This matters across
+    a UTC-midnight rollover: if the row's last_reset has since advanced (a
+    natural lazy reset, or an intervening same-user reservation that landed on
+    the new day) the stale refund correctly no-ops instead of decrementing a
+    newer epoch's live counter — recomputing "now" here would otherwise let a
+    late-arriving refund for a stale day-D reservation erase a day-(D+1)
+    reservation's legitimate charge. The daily_used > 0 guard still stops the
+    decrement from underflowing below zero.
+
+    Returns the post-release RateLimitStatus, or None when there was nothing
+    to refund (the row has moved past reserved_day, or daily_used is already 0).
+    """
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            UPDATE rate_limits
+            SET daily_used = daily_used - 1
+            WHERE user_id = $1
+              AND last_reset = $2
+              AND daily_used > 0
             RETURNING daily_used, daily_limit
             """,
             user_id,
+            reserved_day,
         )
 
     if row is None:
