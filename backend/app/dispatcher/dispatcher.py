@@ -484,11 +484,10 @@ async def dispatch(
                     inp.request_id, context_result.status.value, context_result.latency_ms, context_result.error_detail,
                 )
                 notifier.context_failed(inp.request_id, context_result)  # PRD 11 — submission-fatal: context reviewer failed to run
-                # Genuine server-side context failure (timeout/api_error/schema_error) —
-                # release the reserved slot. extraction_error is the user's own
-                # corrupt/unreadable file, treated as bad user input like a content
-                # rejection, so it's excluded and keeps the charge.
-                await _refund_reservation()
+            # Refund on any context-reviewer execution failure, including extraction_error:
+            # the cause of an extraction failure is opaque to the user, not necessarily their
+            # own corrupt file, so it shouldn't cost them a critique (Nicky, PR #270).
+            await _refund_reservation()
             # Execution failure (timeout/api_error/schema_error/extraction_error), not a content
             # rejection — the `error` event is the SSE contract's distinct non-rejection failure channel.
             yield _sse("error", {
