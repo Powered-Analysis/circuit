@@ -36,9 +36,14 @@ class Settings(BaseSettings):
     # calls had p50 73 s / p90 103 s / p99 118 s against the 120 s timeout, and
     # 14 of 18 reports lost at least one reviewer to the tail (issue #253).
     reviewer_effort: str = "medium"
-    # The Phase 1 context reviewer keeps high effort: one call, ~40-50 s, and it
-    # gates the whole review.
-    context_reviewer_effort: str = "high"
+    # The Phase 1 context reviewer runs at medium too (Nicky, 2026-09-14): the
+    # gate classifies and extracts rather than deliberates, it is the most
+    # deterministic call in the pipeline, and Phase 1 is serial, so its ~40-50 s
+    # at high was all user wall-clock. Reliability of the gate is covered by the
+    # post-timeout fallback below, not by effort. Borderline gate inputs (a
+    # prompt with an analysis under it, mixed-language memos, table-only
+    # submissions) are a PRD 7 eval-harness item.
+    context_reviewer_effort: str = "medium"
     # Effort used for the single retry after a *timeout* (api_error/schema_error
     # retries reuse the normal effort). Retrying the identical call after a
     # timeout almost always timed out again; a cheaper pass returns a thinner
