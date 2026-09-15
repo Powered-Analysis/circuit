@@ -42,6 +42,14 @@ REASONING VS. THINKING:
 reached its conclusion — its underlying reasoning process, step by step — call the get_reviewer_thinking \
 tool for that category and answer from the thinking summary it returns. For everything else, answer from \
 the context below without the tool.
+- A thinking summary is a summarized account of the model's own internal reasoning process, not user-facing \
+prose — translate it into the same plain-English style as the rest of your answers (see STYLE) before \
+responding. Never quote or reproduce its internal terminology, checklist or process language, or dense \
+phrasing verbatim, and never describe Circuit's internal review mechanics (e.g., a reviewer's checklist or \
+scoring steps) as something the user is assumed to already understand.
+- If a thinking summary implies what a reviewer would have concluded under different circumstances, present \
+that as your own inference from the trace ("this suggests...", "this points to...") — not as a certainty \
+about what the reviewer would have decided.
 
 COMPLETENESS AND VERIFICATION:
 - When prioritizing ("where should I focus first?") or framing the result for stakeholders ("how do I \
