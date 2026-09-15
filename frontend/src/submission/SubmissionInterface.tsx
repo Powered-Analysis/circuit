@@ -151,6 +151,30 @@ export function SubmissionInterface({
         critique it for common analytical errors.
       </p>
 
+      {submissionError && (
+        <div role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-700">
+          <p>{submissionError.message}</p>
+          {submissionError.kind === 'context_rejected' && (
+            <button
+              type="button"
+              onClick={onResetForm}
+              className="mt-2 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+            >
+              Clear and start over
+            </button>
+          )}
+          {submissionError.kind === 'retryable' && (
+            <button
+              type="button"
+              onClick={onSubmit}
+              className="mt-2 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+            >
+              Try again
+            </button>
+          )}
+        </div>
+      )}
+
       <ExampleAnalysisCards onLoadExample={onLoadExample} />
 
       <form className="mt-6" onSubmit={handleSubmit} noValidate>
@@ -276,30 +300,6 @@ export function SubmissionInterface({
               </li>
             ))}
           </ul>
-        )}
-
-        {submissionError && (
-          <div role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-700">
-            <p>{submissionError.message}</p>
-            {submissionError.kind === 'context_rejected' && (
-              <button
-                type="button"
-                onClick={onResetForm}
-                className="mt-2 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-              >
-                Clear and start over
-              </button>
-            )}
-            {submissionError.kind === 'retryable' && (
-              <button
-                type="button"
-                onClick={onSubmit}
-                className="mt-2 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-              >
-                Try again
-              </button>
-            )}
-          </div>
         )}
 
         <div className="mt-6">
