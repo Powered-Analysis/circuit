@@ -17,6 +17,29 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Ephemeral Postgres, spun up fresh per run (issue #292) — replaces the
+    # hosted circuit-ci Supabase project (issue #70), eliminating its ~$35-45/mo
+    # cost. Each run gets its own isolated database, so the pool_or_skip DB
+    # suites no longer rely on UUID-scoped rows to avoid cross-run collisions.
+    # DATABASE_URL is a throwaway localhost credential, not a secret. Reachable
+    # at localhost:5432 because these jobs run directly on the runner (no job
+    # container:), given the ports mapping below.
+    env:
+      DATABASE_URL: postgresql://circuit:circuit@localhost:5432/circuit
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: circuit
+          POSTGRES_PASSWORD: circuit
+          POSTGRES_DB: circuit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout circuit
         uses: actions/checkout@v4
@@ -31,24 +54,14 @@ jobs:
         working-directory: backend
         run: uv sync
 
-      # Wire the gate to the circuit-ci Supabase Postgres (issue #70) so the ~27
-      # pool_or_skip tests (rate-limit atomicity, the denylist SQL, the submissions
-      # repo, reviewer_log upsert) actually gate a merge instead of skipping.
-      # conftest.pool_or_skip FAILS (not skips) once DATABASE_URL is set, so an
-      # unreachable DB shows red here. Idempotent — mirrors eng-cycle.yml's step.
-      # See docs/team/ops.md § Secrets map. Concurrent PR runs share this one DB;
-      # the DB suites use UUID-scoped rows + cleanup so they don't collide (the
-      # accepted trade-off of reusing circuit-ci rather than a per-run container).
+      # Bootstrap the ephemeral Postgres service container's schema (issue #292).
+      # Idempotent — schema.sql is safe to reapply.
       - name: Apply CI database schema
         working-directory: backend
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: psql "$DATABASE_URL" -f app/db/schema.sql
 
       - name: Run pytest
         working-directory: backend
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         # addopts carries -ra, so skips (a migration guard with no local superuser
         # Postgres) and xfails (open discrepancy pins) print their reasons in the log.
         # --cov publishes the coverage number the audit asked for; no fail_under gate yet.
