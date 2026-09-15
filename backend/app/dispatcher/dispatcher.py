@@ -14,7 +14,7 @@ import asyncio
 import json
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
 import asyncpg
@@ -23,7 +23,7 @@ from app.config import settings
 from app.db.repos.context_log import write_context_log
 from app.db.repos.critique_log import create_critique_log, fail_critique_log, finalize_critique_log, log_rate_limited
 from app.db.repos.prompts import upsert_prompt
-from app.db.repos.rate_limits import check_and_increment, get_status
+from app.db.repos.rate_limits import check_and_increment, get_status, release_increment
 from app.db.repos.reviewer_log import write_reviewer_log
 from app.db.repos.submission_attachments import record_attachment
 from app.db.repos.submissions import create_submission, mark_gate1_rejected
@@ -409,6 +409,8 @@ async def dispatch(
     # inp.user_id is None for the PRD 7 in-process eval-harness path — harness
     # runs carry no authenticated Supabase user, and there's no user to key a
     # per-user cap on, so PRD 8 states rate limiting is skipped for it.
+    reserved_user_id: UUID | None = None
+    reserved_day: date | None = None
     if inp.user_id is not None:
         status = await check_and_increment(pool, inp.user_id)
         if status is None:
@@ -430,187 +432,224 @@ async def dispatch(
                 "resets_at": status.resets_at.isoformat(),
             })
             return
+        # Remember the reserved slot so a server-side failure below can
+        # release it (issue #266) — a content rejection or delivered report
+        # keeps the charge, only a server-side failure refunds it.
+        reserved_user_id = inp.user_id
+        reserved_day = status.last_reset
 
-    # ── Phase 1 — context reviewer ────────────────────────────────────────────
-    context_reviewer = ContextReviewer()
-    await _register_reviewer_prompts(pool, [context_reviewer])
-    context_result: ContextReviewerResult = await _run_context_reviewer_with_timeout(
-        context_reviewer, inp, settings.reviewer_timeout_seconds
-    )
-    # Best-effort: context_log is a write-only audit record (PRD 4a/9, no
-    # downstream read path) — a write failure (e.g. schema drift, issue #249)
-    # must never break report delivery, same rationale as the prompts-registry
-    # and report-HTML persistence above/below.
-    try:
-        await write_context_log(pool, context_result, inp.request_id)
-    except Exception as exc:
-        logger.warning("context_log write failed (request_id=%s): %s", inp.request_id, exc)
-
-    if context_result.status != ContextStatus.success:
-        if context_result.status != ContextStatus.extraction_error:
-            # A corrupt/unreadable attachment is user-supplied bad input, not a system
-            # failure to alert on (PRD 11) — skip the operator page for extraction_error.
-            logger.warning(
-                "context reviewer failed (request_id=%s, status=%s, latency_ms=%s): %s",
-                inp.request_id, context_result.status.value, context_result.latency_ms, context_result.error_detail,
-            )
-            notifier.context_failed(inp.request_id, context_result)  # PRD 11 — submission-fatal: context reviewer failed to run
-        # Execution failure (timeout/api_error/schema_error/extraction_error), not a content
-        # rejection — the `error` event is the SSE contract's distinct non-rejection failure channel.
-        yield _sse("error", {
-            "code": "context_review_failed",
-            "message": "Circuit couldn't complete the review of your submission. Please try again in a moment.",
-        })
-        return
-
-    yield _sse("progress", {
-        "step": 1,
-        "total": 8,
-        "phase": "context",
-        "category": None,
-        "status": "complete" if context_result.context_approved else "failed",
-    })
-
-    if not context_result.context_approved:
-        yield _sse("context_rejected", {
-            "rejection_type": context_result.rejection_type.value if context_result.rejection_type else "other",
-            "message": context_result.rejection_message or "Submission rejected by context reviewer.",
-        })
-        return
-
-    # ── Phase 2 — critique fan-out ────────────────────────────────────────────
-    # position is the global index over ALL attachments (matches submission_attachments.position);
-    # Gate 1's MAX_ATTACHMENTS cap already bounds how many figures can reach here.
-    figures = [
-        CritiqueFigure(
-            content_bytes=att.content_bytes,
-            mime_type=att.mime_type,
-            position=position,
-            filename=att.filename,
-        )
-        for position, att in enumerate(inp.attachments)
-        if att.attachment_type == "figure"
-    ]
-
-    critique_input = CritiqueReviewerInput(
-        request_id=inp.request_id,
-        pasted_text=inp.pasted_text,
-        extracted_text=context_result.extracted_text,
-        figures=figures,
-        analysis_domain=context_result.analysis_domain or "",
-        analysis_type=context_result.analysis_type or "",
-        extracted_context=context_result.extracted_context or {},
-    )
-
-    await create_critique_log(pool, inp.request_id)
-
-    reviewers = build_reviewer_registry()
-    await _register_reviewer_prompts(pool, reviewers.values())
-    latency_ms_token: int | None = None
-    reviewer_results: dict[ReviewerCategory, ReviewerResult] = {}
-
-    async def _run_and_persist(category: ReviewerCategory, reviewer):
-        result = await _run_reviewer_with_timeout(
-            category, reviewer, critique_input, settings.reviewer_timeout_seconds
-        )
-        if result.status in _TERMINAL_REVIEWER_STATUSES:
-            logger.warning(
-                "reviewer failed (request_id=%s, category=%s, status=%s, latency_ms=%s): %s",
-                inp.request_id, category.value, result.status.value, result.latency_ms, result.error_detail,
-            )
-        # Best-effort, same rationale as the context_log write above: a
-        # reviewer_log write failure must not take down the whole review when
-        # the reviewer itself already produced a usable result (PRD 4's "the
-        # review only fails if all reviewers fail" only holds if a logging
-        # hiccup can't masquerade as a reviewer failure).
+    async def _refund_reservation() -> None:
+        """Best-effort release of the reserved daily-cap slot (issue #266): when a
+        reserved submission fails server-side and never delivers a report, return
+        the slot so a bad server window doesn't consume the user's daily critique.
+        Best-effort like this module's other post-reservation DB writes — a failed
+        refund leaves the pre-existing charge in place (no worse than before this
+        fix) rather than masking the underlying failure or breaking delivery."""
+        nonlocal reserved_user_id
+        if reserved_user_id is None:
+            return
         try:
-            await write_reviewer_log(pool, result, inp.request_id)
+            await release_increment(pool, reserved_user_id, reserved_day)
         except Exception as exc:
-            logger.warning("reviewer_log write failed (request_id=%s, category=%s): %s", inp.request_id, category.value, exc)
-        return category, result
+            logger.warning("rate-limit slot refund failed (request_id=%s): %s", inp.request_id, exc)
+        reserved_user_id = None
 
-    tasks = [
-        asyncio.create_task(_run_and_persist(cat, rev))
-        for cat, rev in reviewers.items()
-    ]
-
-    step = 2
-    for coro in asyncio.as_completed(tasks):
-        category, result = await coro
-        reviewer_results[category] = result
-        if latency_ms_token is None:
-            latency_ms_token = int((time.monotonic() - wall_start) * 1000)
-        yield _sse("progress", {
-            "step": step,
-            "total": 8,
-            "phase": "critique",
-            "category": category.value,
-            "status": result.status.value,
-        })
-        step += 1
-
-    # ── Phase 3 — aggregation, chat handoff ───────────────────────────────────
-    successful = [r for r in reviewer_results.values() if r.status not in _TERMINAL_REVIEWER_STATUSES]
-    failed = {cat: r for cat, r in reviewer_results.items() if r.status in _TERMINAL_REVIEWER_STATUSES}
-    if not successful:
-        notifier.all_reviewers_failed(inp.request_id, failed)  # PRD 11 — submission-fatal: every critique reviewer failed
-        await fail_critique_log(pool, inp.request_id)
-        yield _sse("review_failed", {
-            "message": "All reviewers failed or timed out. Please try again in a moment."
-        })
-        return
-
-    for cat, r in failed.items():
-        notifier.reviewer_failed(inp.request_id, cat, r)  # PRD 11 — single-reviewer failure, normal-priority (report still shipped for the rest)
-
-    report = assemble_report(
-        inp.request_id, session_id, reviewer_results, review_notices=context_result.review_notices
-    )
-    latency_ms_total = int((time.monotonic() - wall_start) * 1000)
-
-    logger.info(
-        "review complete (request_id=%s, verdict=%s, categories_completed=%s, categories_unavailable=%s, latency_ms=%s)",
-        inp.request_id, report.verdict.value, len(successful), len(failed), latency_ms_total,
-    )
-
-    await finalize_critique_log(pool, report, latency_ms_token or 0, latency_ms_total)
-
-    # Best-effort report HTML persistence (PRD 9b / XC-10) — a rendering bug or
-    # Storage failure must never break report delivery over SSE, since the report
-    # itself is already fully assembled in memory at this point.
+    # A reserved submission that fails server-side before delivering a report
+    # releases its slot (issue #266) — a delivered content rejection
+    # (context_rejected) and a successful report keep the charge. A client
+    # disconnect (GeneratorExit / task cancellation, a BaseException) is
+    # deliberately NOT caught here and does not refund.
     try:
-        report_html = render_report_html(report)
-        await upload_report_html(inp.request_id, report_html)
-    except Exception as exc:
-        logger.warning("Report HTML render/upload failed (request_id=%s): %s", inp.request_id, exc)
+        # ── Phase 1 — context reviewer ────────────────────────────────────────────
+        context_reviewer = ContextReviewer()
+        await _register_reviewer_prompts(pool, [context_reviewer])
+        context_result: ContextReviewerResult = await _run_context_reviewer_with_timeout(
+            context_reviewer, inp, settings.reviewer_timeout_seconds
+        )
+        # Best-effort: context_log is a write-only audit record (PRD 4a/9, no
+        # downstream read path) — a write failure (e.g. schema drift, issue #249)
+        # must never break report delivery, same rationale as the prompts-registry
+        # and report-HTML persistence above/below.
+        try:
+            await write_context_log(pool, context_result, inp.request_id)
+        except Exception as exc:
+            logger.warning("context_log write failed (request_id=%s): %s", inp.request_id, exc)
 
-    # Store in-memory session for Phase 3 chat
-    state = SessionState(
-        session_id=session_id,
-        request_id=inp.request_id,
-        user_id=inp.user_id,
-        context_result=context_result,
-        reviewer_results=reviewer_results,
-        report=report,
-    )
-    session_store.put(state)
+        if context_result.status != ContextStatus.success:
+            if context_result.status != ContextStatus.extraction_error:
+                # A corrupt/unreadable attachment is user-supplied bad input, not a system
+                # failure to alert on (PRD 11) — skip the operator page for extraction_error.
+                logger.warning(
+                    "context reviewer failed (request_id=%s, status=%s, latency_ms=%s): %s",
+                    inp.request_id, context_result.status.value, context_result.latency_ms, context_result.error_detail,
+                )
+                notifier.context_failed(inp.request_id, context_result)  # PRD 11 — submission-fatal: context reviewer failed to run
+            # Refund on any context-reviewer execution failure, including extraction_error:
+            # the cause of an extraction failure is opaque to the user, not necessarily their
+            # own corrupt file, so it shouldn't cost them a critique (Nicky, PR #270).
+            await _refund_reservation()
+            # Execution failure (timeout/api_error/schema_error/extraction_error), not a content
+            # rejection — the `error` event is the SSE contract's distinct non-rejection failure channel.
+            yield _sse("error", {
+                "code": "context_review_failed",
+                "message": "Circuit couldn't complete the review of your submission. Please try again in a moment.",
+            })
+            return
 
-    yield _sse("report", {
-        "session_id": session_id,
-        "request_id": str(inp.request_id),
-        "verdict": report.verdict.value,
-        "finding_count": report.finding_count,
-        "highest_severity": report.highest_severity.value if report.highest_severity else None,
-        "unavailable_categories": [u.model_dump() for u in report.unavailable_categories],
-        "inconclusive_categories": [c.value for c in report.inconclusive_categories],
-        "review_notices": [n.value for n in report.review_notices],
-        "report": {
-            "findings": [f.model_dump() for f in report.findings],
-            "findings_by_category": {
-                cat: [f.model_dump() for f in findings]
-                for cat, findings in report.findings_by_category.items()
-            }
-        },
-        "permalink": report.permalink,
-        "disclaimer": report.disclaimer,
-    })
+        yield _sse("progress", {
+            "step": 1,
+            "total": 8,
+            "phase": "context",
+            "category": None,
+            "status": "complete" if context_result.context_approved else "failed",
+        })
+
+        if not context_result.context_approved:
+            # A content rejection is a delivered determination, not a server
+            # failure — it keeps the charge (no refund).
+            yield _sse("context_rejected", {
+                "rejection_type": context_result.rejection_type.value if context_result.rejection_type else "other",
+                "message": context_result.rejection_message or "Submission rejected by context reviewer.",
+            })
+            return
+
+        # ── Phase 2 — critique fan-out ────────────────────────────────────────────
+        # position is the global index over ALL attachments (matches submission_attachments.position);
+        # Gate 1's MAX_ATTACHMENTS cap already bounds how many figures can reach here.
+        figures = [
+            CritiqueFigure(
+                content_bytes=att.content_bytes,
+                mime_type=att.mime_type,
+                position=position,
+                filename=att.filename,
+            )
+            for position, att in enumerate(inp.attachments)
+            if att.attachment_type == "figure"
+        ]
+
+        critique_input = CritiqueReviewerInput(
+            request_id=inp.request_id,
+            pasted_text=inp.pasted_text,
+            extracted_text=context_result.extracted_text,
+            figures=figures,
+            analysis_domain=context_result.analysis_domain or "",
+            analysis_type=context_result.analysis_type or "",
+            extracted_context=context_result.extracted_context or {},
+        )
+
+        await create_critique_log(pool, inp.request_id)
+
+        reviewers = build_reviewer_registry()
+        await _register_reviewer_prompts(pool, reviewers.values())
+        latency_ms_token: int | None = None
+        reviewer_results: dict[ReviewerCategory, ReviewerResult] = {}
+
+        async def _run_and_persist(category: ReviewerCategory, reviewer):
+            result = await _run_reviewer_with_timeout(
+                category, reviewer, critique_input, settings.reviewer_timeout_seconds
+            )
+            if result.status in _TERMINAL_REVIEWER_STATUSES:
+                logger.warning(
+                    "reviewer failed (request_id=%s, category=%s, status=%s, latency_ms=%s): %s",
+                    inp.request_id, category.value, result.status.value, result.latency_ms, result.error_detail,
+                )
+            # Best-effort, same rationale as the context_log write above: a
+            # reviewer_log write failure must not take down the whole review when
+            # the reviewer itself already produced a usable result (PRD 4's "the
+            # review only fails if all reviewers fail" only holds if a logging
+            # hiccup can't masquerade as a reviewer failure).
+            try:
+                await write_reviewer_log(pool, result, inp.request_id)
+            except Exception as exc:
+                logger.warning("reviewer_log write failed (request_id=%s, category=%s): %s", inp.request_id, category.value, exc)
+            return category, result
+
+        tasks = [
+            asyncio.create_task(_run_and_persist(cat, rev))
+            for cat, rev in reviewers.items()
+        ]
+
+        step = 2
+        for coro in asyncio.as_completed(tasks):
+            category, result = await coro
+            reviewer_results[category] = result
+            if latency_ms_token is None:
+                latency_ms_token = int((time.monotonic() - wall_start) * 1000)
+            yield _sse("progress", {
+                "step": step,
+                "total": 8,
+                "phase": "critique",
+                "category": category.value,
+                "status": result.status.value,
+            })
+            step += 1
+
+        # ── Phase 3 — aggregation, chat handoff ───────────────────────────────────
+        successful = [r for r in reviewer_results.values() if r.status not in _TERMINAL_REVIEWER_STATUSES]
+        failed = {cat: r for cat, r in reviewer_results.items() if r.status in _TERMINAL_REVIEWER_STATUSES}
+        if not successful:
+            notifier.all_reviewers_failed(inp.request_id, failed)  # PRD 11 — submission-fatal: every critique reviewer failed
+            await fail_critique_log(pool, inp.request_id)
+            await _refund_reservation()
+            yield _sse("review_failed", {
+                "message": "All reviewers failed or timed out. Please try again in a moment."
+            })
+            return
+
+        for cat, r in failed.items():
+            notifier.reviewer_failed(inp.request_id, cat, r)  # PRD 11 — single-reviewer failure, normal-priority (report still shipped for the rest)
+
+        report = assemble_report(
+            inp.request_id, session_id, reviewer_results, review_notices=context_result.review_notices
+        )
+        latency_ms_total = int((time.monotonic() - wall_start) * 1000)
+
+        logger.info(
+            "review complete (request_id=%s, verdict=%s, categories_completed=%s, categories_unavailable=%s, latency_ms=%s)",
+            inp.request_id, report.verdict.value, len(successful), len(failed), latency_ms_total,
+        )
+
+        await finalize_critique_log(pool, report, latency_ms_token or 0, latency_ms_total)
+
+        # Best-effort report HTML persistence (PRD 9b / XC-10) — a rendering bug or
+        # Storage failure must never break report delivery over SSE, since the report
+        # itself is already fully assembled in memory at this point.
+        try:
+            report_html = render_report_html(report)
+            await upload_report_html(inp.request_id, report_html)
+        except Exception as exc:
+            logger.warning("Report HTML render/upload failed (request_id=%s): %s", inp.request_id, exc)
+
+        # Store in-memory session for Phase 3 chat
+        state = SessionState(
+            session_id=session_id,
+            request_id=inp.request_id,
+            user_id=inp.user_id,
+            context_result=context_result,
+            reviewer_results=reviewer_results,
+            report=report,
+        )
+        session_store.put(state)
+
+        yield _sse("report", {
+            "session_id": session_id,
+            "request_id": str(inp.request_id),
+            "verdict": report.verdict.value,
+            "finding_count": report.finding_count,
+            "highest_severity": report.highest_severity.value if report.highest_severity else None,
+            "unavailable_categories": [u.model_dump() for u in report.unavailable_categories],
+            "inconclusive_categories": [c.value for c in report.inconclusive_categories],
+            "review_notices": [n.value for n in report.review_notices],
+            "report": {
+                "findings": [f.model_dump() for f in report.findings],
+                "findings_by_category": {
+                    cat: [f.model_dump() for f in findings]
+                    for cat, findings in report.findings_by_category.items()
+                }
+            },
+            "permalink": report.permalink,
+            "disclaimer": report.disclaimer,
+        })
+    except Exception:
+        await _refund_reservation()
+        raise
