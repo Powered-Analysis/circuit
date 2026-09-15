@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Generator: Adobe Illustrator 25.0.1, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
 <svg version="1.1" id="Layer_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
-	 viewBox="0 0 1600 1200" style="enable-background:new 0 0 1600 1200;" xml:space="preserve">
+	 viewBox="675 476 250 250" xml:space="preserve">
+<!-- viewBox is a square cropped around the icon (bbox 709-891 x 487-715) rather than the 1600x1200 Illustrator artboard, so the favicon fills the tab icon instead of rendering as a dot. -->
 <style type="text/css">
 	.st0{fill:#009299;}
 </style>

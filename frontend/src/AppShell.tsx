@@ -39,7 +39,7 @@ export function AppShell() {
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <h1>
-            <img src="/circuit-logo.svg" alt="Circuit" className="h-6 w-auto" />
+            <img src="/circuit-logo.svg" alt="Circuit" className="h-7 w-auto" />
           </h1>
           <nav aria-label="Primary" className="flex flex-wrap items-center gap-1">
             <NavButton active={view === 'submit'} onClick={() => setView('submit')}>
