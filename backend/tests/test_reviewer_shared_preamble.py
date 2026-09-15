@@ -116,31 +116,10 @@ def _out_of_scope_references(prompt: str, canonical_names: frozenset[str] = froz
     return arrow + prose + vs_header
 
 
-_OUT_OF_SCOPE_CATEGORIES = [
-    pytest.param(
-        c,
-        marks=[
-            pytest.mark.discrepancy,
-            pytest.mark.xfail(
-                strict=True,
-                reason=(
-                    "OPEN (CLAUDE.md: 'The roster names must match each reviewer's "
-                    "self-name and its Out of Scope cross-references'): the ratified "
-                    "Data Visualization draft (issue #152, shipped in PR #239) "
-                    "cross-references 'Size & Variance' (ampersand) in its Scope "
-                    "boundaries section, but the roster's actual self-declared name "
-                    "(size_and_variance.py's 'You are the Size and Variance "
-                    "Reviewer.') spells it out with 'and'. Engineer: fix the "
-                    "cross-reference in data_visualization.py to the canonical "
-                    "name. Then this xpasses."
-                ),
-            ),
-        ],
-    )
-    if c is ReviewerCategory.data_visualization
-    else c
-    for c in _ALL_CATEGORIES
-]
+# The Data Visualization cross-reference discrepancy this list once carried as a
+# strict xfail ('Size & Variance' vs the roster's 'Size and Variance', issue #152 /
+# PR #239) was fixed in 2b02fa3, so every category is a plain parameter again.
+_OUT_OF_SCOPE_CATEGORIES = list(_ALL_CATEGORIES)
 
 
 @pytest.mark.parametrize("category", _OUT_OF_SCOPE_CATEGORIES)

@@ -6,8 +6,12 @@ on:
     # Only redeploy when something that affects the running image changed — a
     # deploy restarts the single Machine and drops all in-memory sessions
     # (spec § Hosting and Deployment), so skip doc-only / PRD-sync pushes.
+    # The image bakes the SPA (Dockerfile's frontend stage), so frontend
+    # changes affect it too; without that entry a frontend-only push never
+    # reached staging (2026-09-15, logo fix 69b3d50).
     paths:
       - "backend/**"
+      - "frontend/**"
       - "Dockerfile"
       - "fly.toml"
       - ".github/workflows/deploy.yml"
