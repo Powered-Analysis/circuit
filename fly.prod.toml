@@ -20,7 +20,12 @@ primary_region = "iad"
   dockerfile = "Dockerfile"
 
 [[vm]]
-  cpu_kind = "shared"
+  # performance-1x: a dedicated core rather than a shared slice. The workload
+  # is I/O-bound, but the per-request CPU work that remains (TLS to Supabase,
+  # gzip, JSON/Pydantic, SSE framing) all lands on this one core, and a launch
+  # spike is exactly when a shared core gets throttled by its neighbours.
+  # `fly deploy` reconciles the Machine to this block, so no `fly scale vm` step.
+  cpu_kind = "performance"
   cpus     = 1
   memory   = "2gb"
 
