@@ -13,11 +13,14 @@ export function toPlainEnglishAuthError(
   if (message.includes('already registered') || message.includes('user already exists')) {
     return 'An account with this email already exists. Try signing in instead.'
   }
+  if (message.includes('password') && message.includes('character of each')) {
+    return 'Your password needs uppercase and lowercase letters, a number, and a symbol.'
+  }
   if (message.includes('password') && message.includes('at least')) {
     return 'Your password is too short. Use at least 8 characters.'
   }
   if (message.includes('password') && message.includes('weak')) {
-    return 'Your password needs an uppercase letter, a lowercase letter, and a number.'
+    return 'Your password needs uppercase and lowercase letters, a number, and a symbol.'
   }
   if (message.includes('rate limit') || message.includes('too many requests')) {
     return 'Too many attempts. Please wait a moment and try again.'

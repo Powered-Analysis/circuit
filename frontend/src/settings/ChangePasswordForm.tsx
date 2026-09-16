@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { isSupabaseConfigured } from '../lib/supabase'
 
 const MIN_PASSWORD_LENGTH = 8
-const PASSWORD_HINT = `Use at least ${MIN_PASSWORD_LENGTH} characters, with uppercase, lowercase, and a number.`
+const PASSWORD_HINT = `Use at least ${MIN_PASSWORD_LENGTH} characters, with uppercase, lowercase, a number, and a symbol.`
 const SUCCESS_MESSAGE = 'Your password has been updated.'
 
 export function ChangePasswordForm() {
@@ -23,8 +23,13 @@ export function ChangePasswordForm() {
     if (newPassword.length < MIN_PASSWORD_LENGTH) {
       return `Your password is too short. Use at least ${MIN_PASSWORD_LENGTH} characters.`
     }
-    if (!/[a-z]/.test(newPassword) || !/[A-Z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
-      return 'Your password needs an uppercase letter, a lowercase letter, and a number.'
+    if (
+      !/[a-z]/.test(newPassword) ||
+      !/[A-Z]/.test(newPassword) ||
+      !/[0-9]/.test(newPassword) ||
+      !/[^A-Za-z0-9]/.test(newPassword)
+    ) {
+      return 'Your password needs uppercase and lowercase letters, a number, and a symbol.'
     }
     return null
   }, [newPassword])
