@@ -29,6 +29,15 @@ primary_region = "iad"
   auto_stop_machines  = "off"    # never suspend/stop on idle — run perpetually
   auto_start_machines = false
   min_machines_running = 1
+  # Count in-flight HTTP requests, not TCP connections: with `connections`
+  # (Fly's default) the proxy opens a fresh backend connection per request;
+  # with `requests` it pools them. No hard_limit — a single Machine must never
+  # have the proxy refuse traffic on its behalf; the app is async and the real
+  # ceiling is Anthropic rate limits, not connection count. soft_limit only
+  # steers load balancing, which is moot with one Machine.
+  [http_service.concurrency]
+    type       = "requests"
+    soft_limit = 1000
   # No [[mounts]] block → no persistent Volume. All durable state lives in
   # Supabase; the Machine's rootfs is disposable (see spec § v1 Machine Specification).
 

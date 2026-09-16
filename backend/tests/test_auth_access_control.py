@@ -37,8 +37,8 @@ those routes in isolation but means `require_user`'s own dispatch logic --
 token extraction, Supabase verification, and the denylist gate -- has had
 zero direct test coverage anywhere in the suite before this file.
 
-Mocked at the `httpx.AsyncClient` boundary (the external call in
-`verify_supabase_token`) and at `app.auth.authorized_users.check_active`
+Mocked at the shared `httpx.AsyncClient` boundary (`_get_auth_client`, the
+external call in `verify_supabase_token`) and at `app.auth.authorized_users.check_active`
 (the external call is Postgres, covered directly by
 `test_authorized_users_denylist_sql.py` instead) -- never deeper, mirroring
 the `messages.create`-boundary convention extended to this module's own
@@ -119,7 +119,7 @@ def test_extract_bearer_token_returns_none_when_neither_present():
     assert extract_bearer_token(None, None) is None
 
 
-# ── verify_supabase_token: mocked at the httpx.AsyncClient boundary ────────
+# ── verify_supabase_token: mocked at the shared httpx.AsyncClient boundary ──
 
 
 class _FakeResponse:
@@ -155,11 +155,12 @@ class _FakeAsyncClient:
 
 
 def _install_fake_supabase(monkeypatch, *, response=None, exc=None, recorder=None):
-    monkeypatch.setattr(
-        auth_mod.httpx,
-        "AsyncClient",
-        lambda timeout=None: _FakeAsyncClient(response=response, exc=exc, recorder=recorder),
-    )
+    # `verify_supabase_token` reuses one process-wide client via
+    # `_get_auth_client` (a client-per-request cost a TLS handshake per API
+    # call); patch that seam rather than `httpx.AsyncClient`, which a cached
+    # real client would otherwise bypass after its first construction.
+    fake = _FakeAsyncClient(response=response, exc=exc, recorder=recorder)
+    monkeypatch.setattr(auth_mod, "_get_auth_client", lambda: fake)
 
 
 async def test_verify_supabase_token_returns_authenticated_user_on_200(monkeypatch):

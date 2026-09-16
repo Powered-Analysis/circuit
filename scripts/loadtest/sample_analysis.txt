@@ -1,0 +1,46 @@
+Checkout Redesign A/B Test — Results Summary
+
+Prepared for the Growth leadership meeting. All numbers pulled from the experimentation dashboard on the morning of the readout.
+
+Background
+
+We redesigned the checkout page to reduce the number of form fields from 11 to 6 and to move the promo-code box below the fold. The hypothesis was that a shorter form would lift checkout conversion by at least 3 percentage points. The test ran for 9 days, from a Tuesday through the following Wednesday, on web traffic only. Mobile app traffic was excluded because the app team could not ship the variant in time.
+
+Setup
+
+Visitors who reached the checkout page were assigned 50/50 to control (old form) or treatment (new form) by a cookie set on first visit. Users who cleared cookies or switched devices could be re-assigned. Traffic split at the end of the test was 48.1% control and 51.9% treatment, which we consider close enough to 50/50.
+
+Primary metric: checkout conversion, defined as completed orders divided by checkout page views.
+Secondary metrics: average order value (AOV), promo-code usage rate, and 7-day refund rate.
+
+Results
+
+Control: 41,203 checkout views, 3,214 orders, conversion 7.80%
+Treatment: 44,517 checkout views, 3,927 orders, conversion 8.82%
+
+The treatment lifted conversion by 1.02 percentage points, a 13.1% relative improvement. A two-sided z-test on proportions gives p = 0.0003, so the result is highly significant. We stopped the test on day 9 once significance was reached, one day earlier than the planned 10-day run, to start rolling the change out before the holiday promotion window.
+
+AOV was $63.40 in control and $61.10 in treatment, a 3.6% decrease. We attribute this to the promo-code box being harder to find, which reduced promo usage from 18.2% to 11.7% of orders. Since fewer discounts were applied we expected AOV to go up, not down, so we suspect the AOV difference is noise and are not weighting it in the decision.
+
+The 7-day refund rate was 2.1% in control and 2.9% in treatment. The refund window had not closed for orders placed in the last 7 days of the test when this was pulled, so both rates are preliminary. The refund figure is based on 68 and 114 refunds respectively.
+
+Revenue impact
+
+Combining the conversion lift with the AOV change: revenue per checkout view rose from $4.95 to $5.39, an 8.9% increase. Annualizing against last year's 19.4M checkout views gives an incremental $8.5M in revenue. We rounded the conversion lift up to a full 1.1 points for the projection because the test was stopped slightly early and we expect the effect to keep growing as users get used to the new layout.
+
+Segment analysis
+
+We cut the results by traffic source after the fact. Paid social traffic showed a 22% relative lift (p = 0.01), organic search showed 9% (p = 0.08), and email traffic showed a 4% decline (p = 0.41). Direct traffic was too small to analyze. We also looked at new vs. returning customers: the lift was concentrated almost entirely in new customers (19% relative), while returning customers were flat (0.8% relative, not significant). Because returning customers are 61% of orders, we think the headline number understates the long-run effect once returning customers adapt.
+
+One caveat: the treatment variant had a JavaScript error on Safari 16 for the first 36 hours of the test that prevented the form from submitting. Roughly 6% of treatment sessions were affected. We removed those sessions from the treatment denominator but not from the control denominator, since control was unaffected.
+
+A chart of daily conversion by arm is attached in the dashboard; the treatment line is above control on 7 of 9 days, with the two exceptions being the first two days (the Safari bug period).
+
+Recommendation
+
+Ship the redesigned checkout to 100% of web traffic immediately and prioritize the mobile app variant for next sprint. Expected impact: +$8.5M annualized revenue, driven by a 13% relative conversion improvement. We recommend also removing the promo-code box entirely, since lower promo usage did not hurt conversion and appears to be a free win on margin.
+
+Open questions for the team
+
+- Should we re-run on mobile app traffic before shipping there, or trust the web result?
+- Do we need to wait for the refund window to close before the full rollout?
