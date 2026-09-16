@@ -212,6 +212,34 @@ Use the same values as § 2b's `SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY`. If
 left unset, the build still succeeds (Vite bakes in empty strings) and the
 deployed SPA falls back to `supabase` being `null` in `frontend/src/lib/supabase.ts` — sign-in reports "not configured" instead of erroring.
 
+### 2d. Google OAuth provider
+
+The SPA sign-in screen (`frontend/src/auth/`) offers Google sign-in via
+Supabase Auth (`supabase.auth.signInWithOAuth({ provider: 'google' })` in
+`AuthProvider.tsx`). This is separate from § 2c's build args — it's
+configuration on the Supabase project itself, not the frontend build:
+
+1. **Google Cloud Console** (OAuth 2.0 Client ID, Web application type):
+   under "Authorized redirect URIs", add the staging Supabase project's
+   callback URL:
+
+   ```
+   https://<staging-project-ref>.supabase.co/auth/v1/callback
+   ```
+
+2. **Supabase dashboard, staging project** → Authentication → Providers →
+   Google: enable it and paste in that Client ID and Client Secret.
+
+3. **Supabase dashboard, staging project** → Authentication → URL
+   Configuration: set **Site URL** to `https://circuit-staging.fly.dev` and
+   add it to **Redirect URLs**.
+
+This Google Cloud OAuth client is separate from production's
+(`deploy-runbook-prod.md` § 2c) — each Supabase project needs its own
+redirect URI registered, though the same Google Cloud project can hold both
+clients. Skipping this doesn't break the build or the `/health` check, but
+"Sign in with Google" will fail or redirect to the wrong place.
+
 ## 3. CI token
 
 `deploy.yml` needs a Fly deploy token as a GitHub Actions secret to run:

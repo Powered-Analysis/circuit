@@ -144,6 +144,34 @@ fly secrets set SUPABASE_STORAGE_BUCKET='submission-attachments' -a circuit-app 
 fly secrets set SUPABASE_REPORTS_BUCKET='reports' -a circuit-app  # optional; matches the default
 ```
 
+### 2c. Google OAuth provider
+
+The SPA sign-in screen (`frontend/src/auth/`) offers Google sign-in via
+Supabase Auth (`supabase.auth.signInWithOAuth({ provider: 'google' })` in
+`AuthProvider.tsx`). Because § 2 stands up a **new, separate** Supabase
+project for production, none of `circuit-staging`'s Google OAuth
+configuration carries over — this has to be set up fresh here.
+
+1. **Google Cloud Console** (OAuth 2.0 Client ID, Web application type — reuse
+   staging's client or create a new one): under "Authorized redirect URIs",
+   add the **production** Supabase project's callback URL:
+
+   ```
+   https://<prod-project-ref>.supabase.co/auth/v1/callback
+   ```
+
+2. **Supabase dashboard, production project** → Authentication → Providers →
+   Google: enable it and paste in that Client ID and Client Secret.
+
+3. **Supabase dashboard, production project** → Authentication → URL
+   Configuration: set **Site URL** to `https://beta.getcircuit.app` and add it
+   to **Redirect URLs**. Without this, a completed Google login redirects
+   back to Supabase's default (or staging's) URL instead of production.
+
+Skipping this doesn't break the build or the `/health` check — the SPA loads
+fine and email/password sign-in may still work if configured, but clicking
+"Sign in with Google" will fail or redirect to the wrong place.
+
 ## 3. CORS needs no change
 
 `CORS_ALLOWED_ORIGINS` (`app/config.py`) already fails closed to
