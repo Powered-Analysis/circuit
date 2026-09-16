@@ -240,6 +240,18 @@ redirect URI registered, though the same Google Cloud project can hold both
 clients. Skipping this doesn't break the build or the `/health` check, but
 "Sign in with Google" will fail or redirect to the wrong place.
 
+**Publishing status can stay "Testing."** Google exempts OAuth clients that
+request only the basic identity scopes (`openid`, `email`, `profile`) from the
+Testing-mode restrictions entirely — no 100-user cap, no test-user allowlist,
+no 7-day token expiry, no "unverified app" warning. Supabase's default
+`signInWithOAuth({ provider: 'google' })` (what `AuthProvider.tsx` calls)
+requests exactly that scope set, so any Google account can sign in as-is.
+This exemption evaporates the moment this OAuth client's scopes grow beyond
+identity — adding a Calendar/Gmail/Drive/etc. scope here puts it back under
+the 100-test-user Testing cap, at which point Publishing (or a separate
+OAuth client for that integration, so login stays unaffected) becomes
+necessary.
+
 ## 3. CI token
 
 `deploy.yml` needs a Fly deploy token as a GitHub Actions secret to run:
