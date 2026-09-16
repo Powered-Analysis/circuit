@@ -233,7 +233,7 @@ export function SignInScreen() {
           disabled={!isSupabaseConfigured}
           className="mt-4 flex w-full items-center justify-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <img src="/google-logo.png" alt="" className="h-4 w-4" />
+          <img src="/google-logo.png" alt="" className="h-5 w-5" />
           Continue with Google
         </button>
       </div>
