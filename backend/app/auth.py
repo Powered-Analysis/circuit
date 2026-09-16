@@ -28,6 +28,23 @@ _INVALID_SESSION_MESSAGE = "Your session has expired or is invalid. Please sign 
 _DEACTIVATED_MESSAGE = "Your access has been revoked. Please contact support@getcircuit.app."
 _UNAVAILABLE_MESSAGE = "Authentication is temporarily unavailable. Please try again in a moment."
 
+# One process-wide client for the Supabase Auth round-trip every authenticated
+# request makes. A client-per-request re-did a TLS handshake to Supabase on
+# every API call — CPU work on the single shared core that capped the
+# authenticated-request rate at ~28/s in the 2026-09-16 pre-launch load test.
+# Keep-alive connections remove the handshake from the per-request path.
+_auth_client: httpx.AsyncClient | None = None
+
+
+def _get_auth_client() -> httpx.AsyncClient:
+    global _auth_client
+    if _auth_client is None:
+        _auth_client = httpx.AsyncClient(
+            timeout=10.0,
+            limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
+        )
+    return _auth_client
+
 
 class AuthenticatedUser(BaseModel):
     user_id: UUID
@@ -57,14 +74,13 @@ def extract_bearer_token(
 
 async def verify_supabase_token(token: str) -> AuthenticatedUser:
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
-                f"{settings.supabase_url}/auth/v1/user",
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "apikey": settings.supabase_publishable_key,
-                },
-            )
+        resp = await _get_auth_client().get(
+            f"{settings.supabase_url}/auth/v1/user",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "apikey": settings.supabase_publishable_key,
+            },
+        )
     except httpx.HTTPError as exc:
         # Fail closed, but leave an operator a signal to tell "auth service down"
         # from "bad token" apart. The token rides an Authorization header, not
