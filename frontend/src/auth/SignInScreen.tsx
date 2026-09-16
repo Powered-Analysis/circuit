@@ -3,6 +3,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { useAuth } from './AuthProvider'
 import { toPlainEnglishAuthError } from './errorMessages'
+import { getPasswordCompositionError, PASSWORD_HINT } from './passwordPolicy'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -28,8 +29,9 @@ export function SignInScreen() {
 
   const passwordError = useMemo(() => {
     if (!password) return 'Enter your password.'
+    if (mode === 'sign-up') return getPasswordCompositionError(password)
     return null
-  }, [password])
+  }, [password, mode])
 
   const isValid = !emailError && !passwordError
 
@@ -177,14 +179,21 @@ export function SignInScreen() {
               name="password"
               type="password"
               autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
+              aria-describedby={mode === 'sign-up' ? 'password-hint' : undefined}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
               aria-invalid={touched.password && Boolean(passwordError)}
               className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
             />
-            {touched.password && passwordError && (
+            {touched.password && passwordError ? (
               <p className="mt-1 text-xs text-red-600">{passwordError}</p>
+            ) : (
+              mode === 'sign-up' && (
+                <p id="password-hint" className="mt-1 text-xs text-slate-500">
+                  {PASSWORD_HINT}
+                </p>
+              )
             )}
           </div>
 

@@ -1,11 +1,10 @@
 import { useMemo, useState, type FormEvent } from 'react'
 
 import { toPlainEnglishAuthError } from '../auth/errorMessages'
+import { getPasswordCompositionError, PASSWORD_HINT } from '../auth/passwordPolicy'
 import { useAuth } from '../auth/AuthProvider'
 import { isSupabaseConfigured } from '../lib/supabase'
 
-const MIN_PASSWORD_LENGTH = 8
-const PASSWORD_HINT = `Use at least ${MIN_PASSWORD_LENGTH} characters, with uppercase, lowercase, a number, and a symbol.`
 const SUCCESS_MESSAGE = 'Your password has been updated.'
 
 export function ChangePasswordForm() {
@@ -20,18 +19,7 @@ export function ChangePasswordForm() {
 
   const newPasswordError = useMemo(() => {
     if (!newPassword) return 'Enter a new password.'
-    if (newPassword.length < MIN_PASSWORD_LENGTH) {
-      return `Your password is too short. Use at least ${MIN_PASSWORD_LENGTH} characters.`
-    }
-    if (
-      !/[a-z]/.test(newPassword) ||
-      !/[A-Z]/.test(newPassword) ||
-      !/[0-9]/.test(newPassword) ||
-      !/[^A-Za-z0-9]/.test(newPassword)
-    ) {
-      return 'Your password needs uppercase and lowercase letters, a number, and a symbol.'
-    }
-    return null
+    return getPasswordCompositionError(newPassword)
   }, [newPassword])
 
   const confirmPasswordError = useMemo(() => {
